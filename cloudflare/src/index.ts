@@ -79,11 +79,10 @@ export class DashboardDO extends DurableObject<Env> {
       });
     }
 
-    // Keep the public Host header: Streamlit (Tornado) rejects a WebSocket whose Origin does not match the Host.
-    const url = new URL(request.url);
-    url.protocol = "http:";
-    const forwarded = new Request(url, request);
-    return this.ctx.container!.getTcpPort(PORT).fetch(forwarded);
+    // Forward the original request unchanged apart from the scheme, as the Container class did: Streamlit (Tornado)
+    // rejects a WebSocket whose Origin does not match the Host it receives.
+    const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
+    return response.webSocket ? bridge(response) : response;
   }
 
   private async startAndWaitForPort(): Promise<void> {
@@ -115,6 +114,45 @@ export class DashboardDO extends DurableObject<Env> {
     }
     throw new Error(`Container did not become ready on port ${PORT}`, { cause: lastError });
   }
+}
+
+/**
+ * Accept both ends of a container WebSocket inside the Durable Object and relay messages. A socket that only passed
+ * through would not keep the Durable Object (and so the container) active while Streamlit's session is open.
+ */
+function bridge(response: Response): Response {
+  const upstream = response.webSocket!;
+  const [client, server] = Object.values(new WebSocketPair());
+  upstream.accept();
+  server.accept();
+  const relay = (from: WebSocket, to: WebSocket) => {
+    from.addEventListener("message", (event) => {
+      try {
+        to.send(event.data);
+      } catch {
+        from.close(1011, "relay failed");
+      }
+    });
+    from.addEventListener("close", (event) => {
+      // 1005 and 1006 are reserved and cannot be sent in a close frame.
+      const code = event.code === 1005 || event.code === 1006 ? 1000 : event.code;
+      try {
+        to.close(code, event.reason);
+      } catch {
+        /* already closed */
+      }
+    });
+    from.addEventListener("error", () => {
+      try {
+        to.close(1011, "peer error");
+      } catch {
+        /* already closed */
+      }
+    });
+  };
+  relay(server, upstream);
+  relay(upstream, server);
+  return new Response(null, { status: response.status, headers: response.headers, webSocket: client });
 }
 
 export default {
