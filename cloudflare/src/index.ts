@@ -5,7 +5,7 @@
  * URLs and API keys from Worker secrets at start; nothing secret is in the image or the repository.
  * The instance sleeps after 15 minutes without traffic, so the first visit after that takes a few seconds.
  */
-import { Container } from "@cloudflare/containers";
+import { Container, getContainer } from "@cloudflare/containers";
 import { DurableObject } from "cloudflare:workers";
 
 interface Env {
@@ -157,6 +157,7 @@ function bridge(response: Response): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return env.DASHBOARD_DO.getByName("main").fetch(request);
+    // Rolled back to the legacy application while the WebSocket path through DashboardDO is fixed.
+    return getContainer(env.DASHBOARD, "main").fetch(request);
   },
 } satisfies ExportedHandler<Env>;
