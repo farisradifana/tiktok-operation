@@ -4,16 +4,38 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
 
 ## How it runs
 
-- `cloudflare/` holds a Cloudflare Worker (`src/index.ts`) that forwards every request, including Streamlit's
-  WebSocket, to one Cloudflare Container instance (`max_instances: 1`, instance type `basic`).
-- The image is built from the root `Dockerfile`. It holds the dashboard, `src/db` and `src/api`, with the packages in
-  `requirements-deploy.txt` (pinned to `requirements.lock`). No data files, models, tests or secrets go into it
-  (`.dockerignore`).
-- `deploy/start.sh` starts the Governance API on 127.0.0.1:8800 inside the container, then Streamlit on port 8501.
-  Only Streamlit is reachable through the Worker. The API is never exposed.
-- The container sleeps after 15 minutes without traffic. The first visit after that waits a few seconds while it starts.
+- `cloudflare/` holds a Cloudflare Worker (`src/index.ts`) and a Durable Object, `DashboardDO`, that owns one
+  Cloudflare Container (scheduling policy `durable_object`, instance type `standard-1`: 4 GiB). The Worker sends every
+  request to that object, which starts the container if needed, waits for Streamlit's health check and proxies the
+  request, including Streamlit's WebSocket (bridged inside the object so an open session keeps the container awake).
+- The image is built from the root `Dockerfile`. It holds the dashboard, `src/db`, `src/api`, n8n 2.35.7 (installed
+  with Node 22 in a separate build stage) and the workflow `n8n/tiktok-governance-intelligence.workflow.json`. No data
+  files, models, tests or secrets go into it (`.dockerignore`).
+- `deploy/start.sh` starts three processes:
+  - the Governance API on 127.0.0.1:8800 (never exposed);
+  - n8n through `deploy/n8n_bootstrap.py`: it imports the workflow's 9 credentials from Worker secrets (through a
+    private temporary file that is deleted at once), imports and publishes the workflow, then runs `n8n start` on port
+    5678 with only the variables n8n needs (no database URL, no reviewer key; Code nodes cannot read the environment);
+  - Streamlit on port 8501.
+- The Worker forwards nothing to n8n except `POST /webhook/62b953ec-e867-436b-a010-ea0a0aa40127/...`, the Telegram
+  Trigger's webhook, which n8n checks with Telegram's secret-token header. The n8n editor, its REST API and the
+  `governance-chat` webhook are not reachable from the Internet.
+- Streamlit receives `Host: container` from the container runtime, so `start.sh` allows the public origin with
+  `--server.corsAllowedOrigins`. CORS protection stays on: a WebSocket from any other origin gets 403.
+- The container sleeps after 15 minutes without traffic. The first visit after that waits while it starts; n8n needs
+  about a minute longer than the dashboard. A Telegram message that arrives during a cold start gets 503 and Telegram
+  delivers it again.
 - The workflow `.github/workflows/deploy.yml` builds the image and runs `wrangler deploy` on every push to `main`
   (and on manual dispatch). It needs the Workers Paid plan, which Cloudflare Containers require.
+
+### Scheduling policy migration (2026-12-14)
+
+The first application used the deprecated `default` scheduling policy, which cannot be changed in place. The live
+application is a second Container application, `tiktok-operation-dashboard-do`, with the `DashboardDO` class
+(migration tag `v2`). The legacy `Dashboard` class and its application stay deployed for rollback only and receive no
+traffic; the deploy log keeps a deprecation warning until they are removed. To remove them: delete the old Container
+application (`npx wrangler containers delete <id>`), then remove the legacy entry and class and add a `deleted_classes`
+migration. Both steps are destructive and need the owner's approval.
 
 ## What works online
 
@@ -21,11 +43,33 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
 |---|---|
 | Monitor, Operate and Govern pages (read) | Yes, through `gov_reader` (`SUPABASE_DB_READONLY_URL`), read-only session |
 | Human review | Yes, through the in-container Governance API (`gov_agent`, `SUPABASE_DB_AGENT_URL`) |
-| Ask the agents | Shows "unavailable": n8n is not hosted. It runs only in the local setup |
+| Ask the agents | Yes, through the in-container n8n, with question limits (below) |
+| Telegram bot | Yes, the hosted n8n runs the workflow's Telegram Trigger (owner decision, 2026-12-14) |
 
 Human review is open to every visitor of the public site: anyone can approve, reject or modify a pending review.
 Decisions are recorded once per review and never execute enforcement (fictional simulation). The API has no rate
 limit. Reset reviews from the local setup if a visitor changes them.
+
+### Ask the agents limits
+
+Each answer spends the owner's Gemini quota, so the hosted dashboard limits questions
+(`dashboard/queries/ask_limits.py`, enabled by `ASK_RATE_LIMIT=1` in `start.sh`):
+
+- 5 questions per visitor in any rolling hour (`ASK_LIMIT_PER_VISITOR_HOUR`), keyed by a hash of Cloudflare's
+  `CF-Connecting-IP`. Kept in memory, so it resets when the container restarts.
+- 100 dashboard questions for the whole site in any rolling 24 hours (`ASK_LIMIT_PER_DAY`), counted from
+  `governance.ai_agent_executions` (sessions that start with `dash-`), so a restart does not reset it. If that count
+  fails, the question is refused.
+
+Telegram questions are not limited by the dashboard. The Telegram Trigger accepts only the chat IDs set in the
+workflow.
+
+### One Telegram webhook
+
+Telegram delivers a bot's messages to one webhook only. Each time the hosted n8n starts it registers
+`https://tiktok-operation.farisradifana.my.id/webhook/...` for the bot. The local n8n workflow must stay unpublished
+(the owner unpublished it on 2026-12-14); publishing it again moves the bot back to the local n8n until the container
+next starts.
 
 ## Secrets
 
@@ -38,12 +82,19 @@ GitHub repository secrets (Settings > Secrets and variables > Actions):
 
 Worker secrets, set once from `cloudflare/` with `npx wrangler secret put <NAME>` (paste the value when asked):
 
-| Secret | Same value as in `.env` |
+| Secret | Value |
 |---|---|
-| `SUPABASE_DB_READONLY_URL` | `gov_reader` pooler URL |
-| `SUPABASE_DB_AGENT_URL` | `gov_agent` pooler URL |
-| `GOV_API_KEY` | API key (at least 32 characters) |
-| `GOV_REVIEWER_KEY` | Reviewer key (at least 32 characters, different from `GOV_API_KEY`) |
+| `SUPABASE_DB_READONLY_URL` | `gov_reader` pooler URL (same as in `.env`) |
+| `SUPABASE_DB_AGENT_URL` | `gov_agent` pooler URL (same as in `.env`) |
+| `GOV_API_KEY` | API key, at least 32 characters (same as in `.env`) |
+| `GOV_REVIEWER_KEY` | Reviewer key, at least 32 characters, different from `GOV_API_KEY` (same as in `.env`) |
+| `GOV_WEBHOOK_KEY` | Random key for the in-container `governance-chat` webhook. It never leaves the container, so it need not match `.env` |
+| `N8N_ENCRYPTION_KEY` | Random key n8n uses to encrypt the imported credentials. Never reuse the local n8n key |
+| `GEMINI_API_KEY` | Google Gemini API key for the six Gemini credentials |
+| `GEMINI_API_KEY_1` to `GEMINI_API_KEY_5`, `GEMINI_API_KEY_TELEGRAM` | Optional: a separate key for `Gemini 1` to `Gemini 5` or `Gemini Telegram` |
+| `TELEGRAM_BOT_TOKEN` | Token of the bot the workflow's Telegram nodes use |
 
-Never set `SUPABASE_DB_URL` (owner role) or `GOV_WEBHOOK_KEY` on the Worker. A new secret value reaches the container
-the next time it starts.
+Never set `SUPABASE_DB_URL` (owner role) on the Worker. `GOV_WEBHOOK_KEY` was kept off the Worker until n8n moved into
+the container (2026-12-14); it now authenticates only the loopback call from Streamlit to n8n. A new secret value
+reaches the container the next time it starts: run the deploy workflow again (Actions > Deploy dashboard > Run
+workflow) to restart it at once. `start.sh` logs which secrets are set, never their values.

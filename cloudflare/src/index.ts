@@ -17,11 +17,37 @@ interface Env {
   SUPABASE_DB_AGENT_URL?: string;
   GOV_API_KEY?: string;
   GOV_REVIEWER_KEY?: string;
+  /** n8n (Ask the agents and the Telegram bot). See deploy/n8n_bootstrap.py. */
+  GOV_WEBHOOK_KEY?: string;
+  N8N_ENCRYPTION_KEY?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_API_KEY_1?: string;
+  GEMINI_API_KEY_2?: string;
+  GEMINI_API_KEY_3?: string;
+  GEMINI_API_KEY_4?: string;
+  GEMINI_API_KEY_5?: string;
+  GEMINI_API_KEY_TELEGRAM?: string;
+  TELEGRAM_BOT_TOKEN?: string;
 }
 
-const PASSED = ["SUPABASE_DB_READONLY_URL", "SUPABASE_DB_AGENT_URL", "GOV_API_KEY", "GOV_REVIEWER_KEY"] as const;
+const PASSED = [
+  "SUPABASE_DB_READONLY_URL",
+  "SUPABASE_DB_AGENT_URL",
+  "GOV_API_KEY",
+  "GOV_REVIEWER_KEY",
+  "GOV_WEBHOOK_KEY",
+  "N8N_ENCRYPTION_KEY",
+  "GEMINI_API_KEY",
+  "GEMINI_API_KEY_1",
+  "GEMINI_API_KEY_2",
+  "GEMINI_API_KEY_3",
+  "GEMINI_API_KEY_4",
+  "GEMINI_API_KEY_5",
+  "GEMINI_API_KEY_TELEGRAM",
+  "TELEGRAM_BOT_TOKEN",
+] as const;
 
-/** Only the four runtime secrets reach the container, and only when set. */
+/** Only the listed runtime secrets reach the container, and only when set. */
 function runtimeEnv(env: Env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of PASSED) {
@@ -44,6 +70,14 @@ export class Dashboard extends Container<Env> {
 }
 
 const PORT = 8501;
+const N8N_PORT = 5678;
+/**
+ * The only n8n path reachable from the Internet: the Telegram Trigger's webhook (its webhookId in
+ * n8n/tiktok-governance-intelligence.workflow.json). n8n checks Telegram's secret token header on it. The editor,
+ * the REST API and the governance-chat webhook stay private: only the dashboard inside the container calls that one.
+ */
+const TELEGRAM_WEBHOOK_PREFIX = "/webhook/62b953ec-e867-436b-a010-ea0a0aa40127/";
+const N8N_READY_ATTEMPTS = 150; // x 200 ms wait (+ up to 1 s per try): n8n imports and publishes before it listens.
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit cold start is usually 5-20 s.
 
@@ -79,6 +113,17 @@ export class DashboardDO extends DurableObject<Env> {
       });
     }
 
+    const url = new URL(request.url);
+    if (url.pathname.startsWith(TELEGRAM_WEBHOOK_PREFIX)) {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      const n8n = this.ctx.container!.getTcpPort(N8N_PORT);
+      if (!(await waitFor(n8n, "http://container/healthz", N8N_READY_ATTEMPTS))) {
+        // Telegram retries a failed delivery, so a cold start loses no message.
+        return new Response("Starting", { status: 503, headers: { "retry-after": "10" } });
+      }
+      return n8n.fetch(request.url.replace("https:", "http:"), request);
+    }
+
     // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh allows the public
     // origin in Streamlit so its WebSocket origin check still passes.
     const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
@@ -91,7 +136,8 @@ export class DashboardDO extends DurableObject<Env> {
     if (!container.running) {
       container.start({
         image: container.images.base,
-        instance: "basic",
+        // 4 GiB: Streamlit, the Governance API and n8n (with its Code-node task runner) share this instance.
+        instance: "standard-1",
         // The dashboard reads Supabase over the Internet; the Container class allowed this by default, start() does not.
         enableInternet: true,
         env: runtimeEnv(this.env),
@@ -99,21 +145,25 @@ export class DashboardDO extends DurableObject<Env> {
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
 
-    const port = container.getTcpPort(PORT);
-    let lastError: unknown;
-    for (let attempt = 0; attempt < READY_ATTEMPTS; attempt++) {
-      try {
-        const response = await port.fetch("http://container/_stcore/health", { signal: AbortSignal.timeout(1000) });
-        await response.body?.cancel();
-        if (response.ok) return;
-        lastError = new Error(`Health check returned ${response.status}`);
-      } catch (error) {
-        lastError = error;
-      }
-      await scheduler.wait(200);
+    if (!(await waitFor(container.getTcpPort(PORT), "http://container/_stcore/health", READY_ATTEMPTS))) {
+      throw new Error(`Container did not become ready on port ${PORT}`);
     }
-    throw new Error(`Container did not become ready on port ${PORT}`, { cause: lastError });
   }
+}
+
+/** Poll a health URL on a container port until it answers 2xx. Returns false after the given number of attempts. */
+async function waitFor(port: Fetcher, url: string, attempts: number): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const response = await port.fetch(url, { signal: AbortSignal.timeout(1000) });
+      await response.body?.cancel();
+      if (response.ok) return true;
+    } catch {
+      // not listening yet
+    }
+    await scheduler.wait(200);
+  }
+  return false;
 }
 
 /**

@@ -11,7 +11,8 @@ import streamlit as st
 from dashboard.components import ui
 from dashboard.metrics.logic import label
 from dashboard.queries import agent_chat as chat
-from dashboard.queries.loaders import DataUnavailable, load_by
+from dashboard.queries import ask_limits
+from dashboard.queries.loaders import DataUnavailable, load_by, read
 
 SUGGESTIONS = {
     ":material/person_alert: Risk of seller S00025": "What is the risk level of seller S00025, and why?",
@@ -101,13 +102,22 @@ if prompt:
         status = st.status(":shimmer[Agents working]", type="compact")
         try:
             with status:
+                ask_limits.check(st.context.headers, read)
                 reply = chat.ask(prompt, ss.ask_sid)
             status.update(label="Answered", state="complete")
+        except ask_limits.LimitReached as e:
+            status.update(label="Limit reached", state="error")
+            ss.ask_msgs.pop()
+            st.warning(str(e), icon=":material/hourglass_top:")
         except (chat.AgentUnavailable, ValueError) as e:
             status.update(label="No answer", state="error")
             ss.ask_msgs.pop()
             st.error(str(e), title="No answer", icon=":material/cloud_off:")
-            st.caption("Start n8n and the Governance API (.\\scripts\\api.cmd), check GOV_WEBHOOK_KEY in .env.")
+            if ask_limits.limits().enabled:  # hosted dashboard
+                st.caption("The agents start with the dashboard and can need a minute after a quiet period. "
+                           "Please try again shortly.")
+            else:
+                st.caption("Start n8n and the Governance API (.\\scripts\\api.cmd), check GOV_WEBHOOK_KEY in .env.")
         else:
             msg = {"id": uuid.uuid4().hex, "role": "assistant", "content": reply.text,
                    "review_id": reply.review_id, "audit_logged": reply.audit_logged,

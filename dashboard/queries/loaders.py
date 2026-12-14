@@ -8,12 +8,17 @@ from dashboard.filters import Filters
 from dashboard.queries import sql
 from dashboard.queries.db import DataUnavailable, ReadPool
 
-__all__ = ["DataUnavailable", "load", "load_by", "options", "profile", "semantic"]
+__all__ = ["DataUnavailable", "load", "load_by", "options", "profile", "read", "semantic"]
 
 
 @st.cache_resource(show_spinner=False)
 def _pool() -> ReadPool:
     return ReadPool()
+
+
+def read(sql_text: str, params: dict) -> pd.DataFrame:
+    """Uncached read with a fixed SQL text from this package (the Ask the agents question limit)."""
+    return _pool().query(sql_text, params)
 
 
 def run(name: str, params: dict) -> pd.DataFrame:

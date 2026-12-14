@@ -9,7 +9,8 @@ models
 portfolio
 tests
 docs
-n8n
+n8n/*
+!n8n/tiktok-governance-intelligence.workflow.json
 cloudflare
 **/__pycache__
 .pytest_cache
