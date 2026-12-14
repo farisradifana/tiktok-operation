@@ -17,12 +17,16 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / "n8n" / "tiktok-governance-intelligence.workflow.json"
 GEMINI_HOST = "https://generativelanguage.googleapis.com"
 CLI_TIMEOUT_S = 180
+TELEGRAM_CHECK_DELAY_S = 90
+TELEGRAM_WEBHOOK_ID = "62b953ec-e867-436b-a010-ea0a0aa40127"
 
 # credential id -> (name, type, builder of its data from the environment)
 GEMINI = {
@@ -91,6 +95,35 @@ def run(n8n: str, args: list[str], env: dict[str, str]) -> None:
     log(f"`n8n {args[0]}` ok")
 
 
+def telegram_status(token: str, origin: str) -> str:
+    """One line on the bot's webhook as Telegram sees it. Never contains the token."""
+    def call(method: str) -> dict:
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/{method}", timeout=15) as r:
+            return json.loads(r.read().decode("utf-8"))
+    try:
+        me = call("getMe")
+        info = call("getWebhookInfo").get("result") or {}
+    except Exception as exc:  # report the type and HTTP status only; the URL holds the token
+        return f"telegram check failed: {type(exc).__name__} {getattr(exc, 'code', '')}".strip()
+    expected = f"{origin.rstrip('/')}/webhook/{TELEGRAM_WEBHOOK_ID}/webhook"
+    url = info.get("url") or ""
+    where = "points here" if url == expected else ("not set" if not url else "points elsewhere")
+    return (f"telegram bot ok={me.get('ok')}; webhook {where}; pending={info.get('pending_update_count')}; "
+            f"last_error={info.get('last_error_message') or 'none'}")
+
+
+def check_telegram_later(env: dict[str, str]) -> None:
+    """Fork a child that logs the bot's webhook status once n8n has had time to register it."""
+    if os.fork() != 0:
+        return
+    try:
+        time.sleep(TELEGRAM_CHECK_DELAY_S)
+        log(telegram_status(env["TELEGRAM_BOT_TOKEN"],
+                            env.get("PUBLIC_ORIGIN", "https://tiktok-operation.farisradifana.my.id")))
+    finally:
+        os._exit(0)
+
+
 def main() -> None:
     env = dict(os.environ)
     missing = [v for v in REQUIRED if not env.get(v)]
@@ -115,6 +148,7 @@ def main() -> None:
     run(n8n, ["import:workflow", f"--input={WORKFLOW}"], child_env)
     run(n8n, ["publish:workflow", f"--id={workflow_id}"], child_env)
     log("starting n8n on port 5678")
+    check_telegram_later(env)
     os.execve(n8n, [n8n, "start"], child_env)
 
 

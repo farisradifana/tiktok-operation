@@ -104,3 +104,41 @@ def test_bootstrap_skips_when_secrets_missing(monkeypatch, capsys):
     boot.main()
     out = capsys.readouterr().out
     assert "missing: N8N_ENCRYPTION_KEY" in out and "TELEGRAM_BOT_TOKEN" in out
+
+
+class _Resp:
+    def __init__(self, body: dict):
+        self._body = json.dumps(body).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return self._body
+
+
+def test_telegram_status_reports_webhook_without_token(monkeypatch):
+    token = "123456:SECRET-TOKEN"
+    origin = "https://example.test"
+    url = f"{origin}/webhook/{boot.TELEGRAM_WEBHOOK_ID}/webhook"
+
+    def fake(req_url, timeout):
+        if req_url.endswith("getMe"):
+            return _Resp({"ok": True})
+        return _Resp({"ok": True, "result": {"url": url, "pending_update_count": 2,
+                                             "last_error_message": "Wrong response from the webhook: 503"}})
+
+    monkeypatch.setattr(boot.urllib.request, "urlopen", fake)
+    line = boot.telegram_status(token, origin)
+    assert "points here" in line and "pending=2" in line and "503" in line
+    assert token not in line
+
+    def broken(req_url, timeout):
+        raise OSError(f"cannot reach {req_url}")
+
+    monkeypatch.setattr(boot.urllib.request, "urlopen", broken)
+    line = boot.telegram_status(token, origin)
+    assert line.startswith("telegram check failed") and token not in line
