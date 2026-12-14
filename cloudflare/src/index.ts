@@ -5,7 +5,7 @@
  * URLs and API keys from Worker secrets at start; nothing secret is in the image or the repository.
  * The instance sleeps after 15 minutes without traffic, so the first visit after that takes a few seconds.
  */
-import { Container, getContainer } from "@cloudflare/containers";
+import { Container } from "@cloudflare/containers";
 import { DurableObject } from "cloudflare:workers";
 
 interface Env {
@@ -79,8 +79,8 @@ export class DashboardDO extends DurableObject<Env> {
       });
     }
 
-    // Forward the original request unchanged apart from the scheme, as the Container class did: Streamlit (Tornado)
-    // rejects a WebSocket whose Origin does not match the Host it receives.
+    // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh allows the public
+    // origin in Streamlit so its WebSocket origin check still passes.
     const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
     return response.webSocket ? bridge(response) : response;
   }
@@ -157,7 +157,6 @@ function bridge(response: Response): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // Rolled back to the legacy application while the WebSocket path through DashboardDO is fixed.
-    return getContainer(env.DASHBOARD, "main").fetch(request);
+    return env.DASHBOARD_DO.getByName("main").fetch(request);
   },
 } satisfies ExportedHandler<Env>;

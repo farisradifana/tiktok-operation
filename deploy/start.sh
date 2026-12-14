@@ -17,6 +17,9 @@ else
   echo "Governance API not started: GOV_API_KEY, GOV_REVIEWER_KEY or SUPABASE_DB_AGENT_URL is not set." >&2
 fi
 
+# The durable_object container runtime always sends "Host: container", so the WebSocket Origin never matches the Host.
+# Allow only the public dashboard origin instead of turning CORS protection off.
 exec python -m streamlit run dashboard/app.py \
   --server.address=0.0.0.0 --server.port=8501 --server.headless=true \
-  --browser.gatherUsageStats=false
+  --browser.gatherUsageStats=false \
+  --server.corsAllowedOrigins="${PUBLIC_ORIGIN:-https://tiktok-operation.farisradifana.my.id}"
