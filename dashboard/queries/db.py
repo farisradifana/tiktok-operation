@@ -53,8 +53,9 @@ class ReadPool:
             pass
         try:
             return self._factory()
-        except SystemExit:  # connect() reports configuration and connection errors as SystemExit
-            log.error("database connection failed")
+        except SystemExit as exc:  # connect() reports configuration and connection errors as SystemExit
+            # connect() builds these messages without credentials (src/db/conn.py _scrub), so they are safe to log.
+            log.error("database connection failed: %s", exc)
             raise DataUnavailable("database unavailable") from None
 
     def _put(self, conn) -> None:
