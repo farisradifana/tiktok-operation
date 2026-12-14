@@ -79,11 +79,10 @@ export class DashboardDO extends DurableObject<Env> {
       });
     }
 
+    // Keep the public Host header: Streamlit (Tornado) rejects a WebSocket whose Origin does not match the Host.
     const url = new URL(request.url);
     url.protocol = "http:";
-    url.host = "container";
     const forwarded = new Request(url, request);
-    forwarded.headers.delete("host");
     return this.ctx.container!.getTcpPort(PORT).fetch(forwarded);
   }
 
