@@ -23,7 +23,7 @@ import httpx
 log = logging.getLogger(__name__)
 
 MAX_CHARS = 2000
-TIMEOUT_S = 180  # agents call an LLM and several tools
+TIMEOUT_S = 300  # agents call an LLM and several tools; hosted answers have taken over 150 s
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 SESSION = re.compile(r"^[A-Za-z0-9_.:-]{1,100}$")
 
