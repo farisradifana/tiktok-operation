@@ -28,6 +28,7 @@ interface Env {
   GEMINI_API_KEY_5?: string;
   GEMINI_API_KEY_TELEGRAM?: string;
   TELEGRAM_BOT_TOKEN?: string;
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 }
 
 const PASSED = [
@@ -79,6 +80,7 @@ const N8N_PORT = 5678;
 const TELEGRAM_WEBHOOK_PREFIX = "/webhook/62b953ec-e867-436b-a010-ea0a0aa40127/";
 const N8N_READY_ATTEMPTS = 150; // x 200 ms wait (+ up to 1 s per try): n8n imports and publishes before it listens.
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
+const CONTAINER_VERSION_KEY = "containerVersion"; // Worker version that started the running container
 const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit cold start is usually 5-20 s.
 
 /**
@@ -133,6 +135,14 @@ export class DashboardDO extends DurableObject<Env> {
   private async startAndWaitForPort(): Promise<void> {
     const container = this.ctx.container;
     if (!container) throw new Error("No container is configured for this Durable Object");
+    // A durable_object container keeps running across deploys. Restart it once per Worker version, so a deploy
+    // reaches the running site instead of waiting for the container to go idle.
+    const version = this.env.CF_VERSION_METADATA?.id;
+    if (container.running && version && (await this.ctx.storage.get<string>(CONTAINER_VERSION_KEY)) !== version) {
+      console.log("restarting the container for a new deploy");
+      await container.destroy();
+      for (let i = 0; i < 50 && container.running; i++) await scheduler.wait(200);
+    }
     if (!container.running) {
       container.start({
         image: container.images.base,
@@ -142,6 +152,7 @@ export class DashboardDO extends DurableObject<Env> {
         enableInternet: true,
         env: runtimeEnv(this.env),
       });
+      if (version) await this.ctx.storage.put(CONTAINER_VERSION_KEY, version);
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
 

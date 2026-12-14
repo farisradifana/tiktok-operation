@@ -97,4 +97,8 @@ Worker secrets, set once from `cloudflare/` with `npx wrangler secret put <NAME>
 Never set `SUPABASE_DB_URL` (owner role) on the Worker. `GOV_WEBHOOK_KEY` was kept off the Worker until n8n moved into
 the container (2026-12-14); it now authenticates only the loopback call from Streamlit to n8n. A new secret value
 reaches the container the next time it starts: run the deploy workflow again (Actions > Deploy dashboard > Run
-workflow) to restart it at once. `start.sh` logs which secrets are set, never their values.
+workflow) to restart it at once. A `durable_object` container otherwise keeps running across deploys, so the Durable
+Object records the Worker version (`CF_VERSION_METADATA`) that started it and restarts it on the first request after
+each deploy. `start.sh` logs which secrets are set, never their values. About 90 s after n8n starts, the container log
+shows one `n8n-bootstrap: telegram bot ...` line: whether Telegram's webhook points at this site, the pending update
+count and Telegram's last delivery error.
