@@ -1,0 +1,236 @@
+/* Governance dashboard: Apple-style (HIG) visual layer on the TikTok colour tokens of .streamlit/config.toml.
+   The user asked for CSS explicitly (dashboard design brief, 2026-12-13). Streamlit sets color-scheme light or dark
+   on the app root for the active theme, so every --tt-* token uses light-dark() and follows the theme the user
+   actually sees (system setting, Settings toggle or first load). Dark mode is a smooth near-black.
+   Selectors: .st-key-* classes for our own containers (cards, top bar); a few data-testid hooks where Streamlit
+   offers no key (metric tile, sidebar, nav link, header). Re-check these after a Streamlit upgrade. */
+
+[data-testid="stApp"] {
+  --tt-pink: light-dark(#FE2C55, #FF4D6D);
+  --tt-cyan: #25F4EE;
+  --tt-ink: light-dark(#161823, #F1F1F2);
+  --tt-bg: light-dark(#FFFFFF, #0B0B0F);
+  --tt-surface: light-dark(#F8F8F9, #121217);
+  --tt-border: light-dark(#E8E8EA, #24242B);
+  --tt-muted: light-dark(#6B6B74, #8A8A94);
+  --tt-glass: light-dark(rgba(255, 255, 255, .72), rgba(11, 11, 15, .72));
+  --tt-glass-side: light-dark(rgba(248, 248, 249, .72), rgba(11, 11, 15, .78));
+  --tt-pink-tint: light-dark(rgba(254, 44, 85, .10), rgba(255, 77, 109, .14));
+  --tt-on-accent: light-dark(#FFFFFF, #0B0B0F);
+  --tt-focus-halo: light-dark(#161823, #0B0B0F);
+  --tt-card: light-dark(#FFFFFF, #101014);
+  --tt-shadow: 0 1px 2px light-dark(rgba(22, 24, 35, .05), transparent);  /* light-dark() takes colours only */
+  /* Here, not on :root: it reads --tt-pink, which only exists on stApp (on :root it resolved empty). */
+  --tt-grad: linear-gradient(135deg, var(--tt-pink) 0%, var(--tt-cyan) 100%);
+}
+:root {
+  --tt-radius-card: 16px;
+  --tt-radius-ctl: 10px;
+  --tt-ease: cubic-bezier(.4, 0, .2, 1);
+  --tt-dur: 220ms;
+}
+
+/* Type: tabular numerals for every metric, value and table figure. */
+[data-testid="stMetricValue"], [data-testid="stMetricDelta"], [data-testid="stDataFrame"] { font-variant-numeric: tabular-nums; }
+[data-testid="stMetricValue"] { letter-spacing: -0.01em; }
+[data-testid="stMetricLabel"] p { font-size: 13px; font-weight: 500; color: var(--tt-muted); }
+/* KPI labels wrap instead of ending in "..." (Streamlit clips them to one line). Two lines are reserved so values
+   in a row of tiles stay on one baseline. */
+[data-testid="stMetricLabel"] .stMarkdownEllipsis, [data-testid="stMetricLabel"] p {
+  white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3;
+}
+[data-testid="stMetricLabel"] { min-height: calc(2 * 1.3 * 13px); align-items: flex-start; }
+
+/* Cards and KPI tiles: 16 px radius, hairline border. Light mode keeps a 1 px shadow; dark mode gets its depth from the
+   card surface step, not shadows (unslop pass, 2026-12-13). Cards are not clickable, so they do not move on hover. */
+[class*="st-key-card_"], [data-testid="stMetric"] {
+  border-radius: var(--tt-radius-card) !important;
+  border: 1px solid var(--tt-border) !important;
+  background: var(--tt-card);
+  box-shadow: var(--tt-shadow);
+}
+[class*="st-key-card_"] { padding: 20px 22px !important; }
+[data-testid="stMetric"] { padding: 20px !important; }
+/* Hero KPI: the first tile of a KPI grid carries the pink-to-cyan gradient as a 3 px top edge. This is the only place
+   the gradient appears (the brand spec asks for it "sparingly").
+   Drawn as a ::before strip inside the clipped tile: the earlier padding-box/border-box background was dropped by the
+   browser, so the edge had disappeared (fixed 2026-12-14). */
+[data-testid="stGridCell"]:first-child [data-testid="stMetric"] { position: relative; overflow: hidden; }
+[data-testid="stGridCell"]:first-child [data-testid="stMetric"]::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--tt-grad);
+}
+/* Only the page's KPI row: metric grids inside a card (Workflow performance) do not get the edge. */
+[class*="st-key-card_"] [data-testid="stGridCell"]:first-child [data-testid="stMetric"]::before { display: none; }
+
+/* Card titles: 17 px / 600; table cards centre the title (ui.card decides). */
+[class*="st-key-card_"] h3 { font-size: 17px; font-weight: 600; padding: 0 0 4px; }
+[class*="st-key-card_"] [data-testid="stCaptionContainer"] p { font-size: 13px; color: var(--tt-muted); }
+
+/* Sticky glass top bar (page title left, period and filters as text right). */
+.st-key-tt_topbar {
+  position: sticky; top: 3.5rem; z-index: 99;
+  margin: 0 -8px 8px; padding: 10px 8px !important;
+  background: var(--tt-glass);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--tt-border);
+}
+.st-key-tt_topbar h1 { font-size: 28px; font-weight: 600; padding: 0; letter-spacing: -0.015em; }
+
+/* Glass header (content scrolls under it). The sidebar stays solid: nothing scrolls beneath it, so blur adds nothing. */
+[data-testid="stHeader"] {
+  background: var(--tt-glass) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Navigation: active item gets a 3 px pink left bar (marks the current page) and a pink tint. */
+[data-testid="stSidebarNavLink"] {
+  border-radius: var(--tt-radius-ctl);
+  transition: background-color 150ms var(--tt-ease);
+}
+[data-testid="stSidebarNavLink"][aria-current="page"] {
+  background: var(--tt-pink-tint) !important;
+  box-shadow: inset 3px 0 0 var(--tt-pink);
+}
+[data-testid="stSidebarNavLink"][aria-current="page"] span { color: var(--tt-ink) !important; font-weight: 600; }
+
+/* Primary buttons: a small shade step on hover, no gradient. */
+button[kind="primary"] { transition: filter var(--tt-dur) var(--tt-ease); }
+button[kind="primary"]:hover { filter: brightness(.92); }
+
+/* Pills (badges, multiselect tags): fully rounded. */
+[data-testid="stMultiSelectTagsContainer"] span[data-baseweb="tag"], .stBadge, span[class*="Badge"] { border-radius: 999px !important; }
+
+/* Focus ring: 2 px cyan with 2 px offset. In light mode cyan alone is 1.4:1 on white, so an ink hairline outside
+   the ring keeps the indicator above the WCAG 3:1 non-text contrast minimum. */
+:focus-visible {
+  outline: 2px solid var(--tt-cyan) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px var(--tt-focus-halo) !important;
+  border-radius: var(--tt-radius-ctl);
+}
+
+/* Chart tooltip: rounded glass look (Plotly draws it in SVG, so blur is not possible; radius via the path). */
+.hoverlayer .hovertext path { rx: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  [class*="st-key-card_"]:hover, [data-testid="stMetric"]:hover { transform: none; }
+}
+
+/* Narrow screens: drop the hover lift and tighten card padding (Streamlit stacks columns below 640 px). */
+@media (max-width: 767px) {
+  [class*="st-key-card_"] { padding: 16px !important; }
+  .st-key-tt_topbar h1 { font-size: 22px; }
+}
+
+/* Static tables (display-only; ui.static_table): centred column titles, 52 px rows, hairline row rules, sticky header.
+   Interactive tables (row selection) stay st.dataframe, whose canvas header cannot be centred (2026-12-14). */
+.tt-table { overflow: auto; border: 1px solid var(--tt-border); border-radius: var(--tt-radius-ctl); }
+.tt-table table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; color: var(--tt-ink);
+  font-variant-numeric: tabular-nums; }
+.tt-table th { position: sticky; top: 0; z-index: 1; background: var(--tt-surface); color: var(--tt-muted);
+  font-weight: 500; font-size: 13px; text-align: center; padding: 10px 12px; border-bottom: 1px solid var(--tt-border);
+  white-space: nowrap; }
+.tt-table td { height: 52px; padding: 0 12px; border-bottom: 1px solid var(--tt-border); vertical-align: middle;
+  white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.tt-table td.tt-wrap { white-space: normal; max-width: 420px; min-width: 260px; padding: 8px 12px; }
+.tt-table tr:last-child td { border-bottom: 0; }
+.tt-table td.tt-left { text-align: left; } .tt-table td.tt-center { text-align: center; }
+.tt-table td.tt-right { text-align: right; }
+.tt-table .tt-none { color: var(--tt-muted); }
+.tt-table .tt-check { color: var(--tt-pink); font-weight: 600; }
+.tt-table .tt-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--tt-border);
+  vertical-align: middle; margin-right: 8px; overflow: hidden; }
+.tt-table .tt-bar > span { display: block; height: 100%; background: var(--tt-pink); border-radius: 3px; }
+.tt-table .tt-bar-v { vertical-align: middle; }
+/* Narrow cards (a table in the 3/5 column on a laptop): shorter bars and tighter cells before it falls back to scrolling. */
+.tt-table { container-type: inline-size; }
+@container (max-width: 640px) {
+  .tt-table .tt-bar { width: 28px; margin-right: 6px; }
+  .tt-table th, .tt-table td { padding-left: 8px; padding-right: 8px; }
+}
+.tt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Ask the agents (2026-12-14): the person's messages sit on the right, avatar and text both, in a bubble as wide as
+   the text (Streamlit's own backgrounds are kept). Streamlit sets text-align: left on every element container, so the right alignment is set on
+   all of them inside the person's message. */
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+  flex-direction: row-reverse; width: fit-content !important; max-width: min(80%, 760px); margin-left: auto; }
+/* The bubble follows the text length: the content and its wrappers size to the text, not to the column. */
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"],
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"]
+  :is([data-testid="stVerticalBlock"], [data-testid="stElementContainer"], [data-testid="stMarkdown"]) {
+  flex: 0 1 auto !important; width: auto !important; min-width: 0; }
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"],
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] * {
+  text-align: right !important; }
+
+/* Selectable static tables: pointer rows, soft tinted fill with a faint ring on the picked row. */
+.tt-select tbody tr { cursor: pointer; }
+.tt-select tbody tr:hover td { background: var(--tt-surface); }
+.tt-select tbody tr.tt-picked td { background: var(--tt-pink-tint); }
+.tt-select tbody tr.tt-picked td:first-child { box-shadow: inset 3px 0 0 var(--tt-pink); }
+.tt-select tbody tr:focus-visible { outline: 2px solid var(--tt-pink); outline-offset: -2px; }
+
+/* Theme and display menu (2026-12-14). Streamlit offers no Python call to switch the theme, so its own top-right menu
+   stays the control (System / Light / Dark, print, record). The bare 3-dot icon was too small to find; it is shown as
+   a 36 px "Theme" button with a contrast icon instead (same label on phone, tablet and desktop). The button keeps its "Main menu" accessible name. */
+[data-testid="stMainMenuButton"] {
+  height: 36px !important; width: auto !important; padding: 0 14px 0 12px !important; gap: 8px;
+  display: inline-flex !important; align-items: center;
+  border: 1px solid var(--tt-border) !important; border-radius: var(--tt-radius-ctl) !important;
+  background: var(--tt-card) !important; color: var(--tt-ink) !important;
+  font-size: 14px; font-weight: 500; line-height: 1;
+  transition: background var(--tt-dur) var(--tt-ease), border-color var(--tt-dur) var(--tt-ease);
+}
+[data-testid="stMainMenuButton"] svg { display: none; }
+[data-testid="stMainMenuButton"]::before {
+  content: ""; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.86 7 7.93s-3.06 7.44-7 7.93V4.07z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.86 7 7.93s-3.06 7.44-7 7.93V4.07z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+[data-testid="stMainMenuButton"]::after { content: "Theme"; white-space: nowrap; }
+[data-testid="stMainMenuButton"]:hover, [data-testid="stMainMenuButton"][aria-expanded="true"] {
+  background: var(--tt-pink-tint) !important; border-color: var(--tt-pink) !important;
+}
+[data-testid="stMainMenuButton"]:focus-visible { outline: 2px solid var(--tt-pink); outline-offset: 2px; }
+/* Menu items: larger theme tiles (72 x 64 px, 22 px icon) and 40 px action rows, matching the button. */
+[data-testid^="stMainMenuItem-theme-"] { min-width: 72px !important; min-height: 64px !important; font-size: 14px !important;
+  border-radius: var(--tt-radius-ctl) !important; }
+[data-testid^="stMainMenuItem-theme-"] [data-testid="stIconMaterial"], [data-testid^="stMainMenuItem-theme-"] span[translate] {
+  font-size: 22px !important; }
+[data-testid^="stMainMenuItem-theme-"][aria-checked="true"] { background: var(--tt-pink-tint) !important; color: var(--tt-ink) !important; }
+[data-testid="stMainMenuItem-print"], [data-testid="stMainMenuItem-recordScreencast"] {
+  min-height: 40px !important; font-size: 14px !important; display: flex !important; align-items: center; }
+
+/* Operational alerts (overview), 2026-12-14: each rule is a row of one table. The badge sits in a fixed 96 px column
+   and is drawn at one width (88 px, value centred), so every title starts on the same line; rows are 48 px high with a
+   hairline between them; titles are 15 px / 500 and the action link is muted until hovered. */
+[class*="st-key-tt_alert_"] { min-height: 48px; padding: 6px 0 !important; border-top: 1px solid var(--tt-border); }
+.st-key-tt_alert_0 { border-top: 0; }
+[class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:first-child { flex: 0 0 96px !important; width: 96px !important; }
+[class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:first-child p { margin: 0; }
+[class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:first-child p > span {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 88px; height: 26px;
+  border-radius: 13px !important; font-variant-numeric: tabular-nums; font-weight: 500;
+}
+[class*="st-key-tt_alert_"] [data-testid="stMarkdownContainer"] p { margin: 0; }
+[class*="st-key-tt_alert_"] strong { font-size: 15px; font-weight: 500; }
+[class*="st-key-tt_alert_"] [data-testid="stPageLink"] a { color: var(--tt-muted); }
+[class*="st-key-tt_alert_"] [data-testid="stPageLink"] a:hover { color: var(--tt-pink); }
+/* Streamlit pulls page links up by about 6 px (negative top margin); inside an alert row that put the action above the
+   title's centre line. */
+[class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) { margin: 0 !important; }
+[class*="st-key-tt_alert_"] [data-testid="stPageLink-NavLink"] { margin: 0 !important; }
+/* Streamlit gives markdown a -1rem bottom margin; in an alert row that shrank the badge and title boxes to ~10 px and
+   put the link 8 px above the title's centre. */
+[class*="st-key-tt_alert_"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+/* Phones: badge and title share the first line, the action sits under the title, for every row alike. */
+@media (max-width: 640px) {
+  [class*="st-key-tt_alert_"] { flex-wrap: wrap !important; row-gap: 4px !important; padding: 10px 0 !important; }
+  [class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:nth-child(2) { flex: 1 1 calc(100% - 112px) !important; min-width: 0; }
+  [class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {
+    flex: 1 1 100% !important; padding-left: 104px; }
+}

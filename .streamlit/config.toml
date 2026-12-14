@@ -1,0 +1,108 @@
+# Governance dashboard theme (fictional simulation): TikTok colour tokens with an Apple-style (HIG) visual language.
+# Tokens follow docs/DASHBOARD.md -> Design system. Pink and cyan are accents only. System fonts only: the app makes
+# no font requests to third parties. Light-mode pink text uses #D3123E: the brand #FE2C55 gives 3.7:1 on white,
+# below WCAG AA, so it stays a fill colour.
+# Dark mode is a smooth near-black (#0B0B0F page and sidebar, #121217 surfaces) at the user's request (2026-12-13). Card, glass, motion and focus details are in dashboard/styles/theme.css.
+
+[server]
+headless = true
+address = "127.0.0.1"
+port = 8501
+runOnSave = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# "viewer": the top-right menu shows viewer options, including the light/dark theme choice, and hides the developer
+# options (rerun, clear cache, deploy). User request, 2026-12-14.
+toolbarMode = "viewer"
+
+[theme]
+font = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif"
+headingFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', Inter, 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "10px"
+buttonRadius = "10px"
+baseFontSize = 15
+baseFontWeight = 400
+headingFontSizes = ["28px", "22px", "17px", "15px", "13px", "13px"]
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+metricValueFontSize = "28px"
+metricValueFontWeight = 600
+linkUnderline = false
+paddingTop = "3.75rem"  # clears the 56 px glass header; the sticky top bar sits right under it
+paddingBottom = "3rem"
+
+[theme.light]
+primaryColor = "#D3123E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8F8F9"
+codeBackgroundColor = "#F8F8F9"
+textColor = "#161823"
+linkColor = "#D3123E"
+borderColor = "#E8E8EA"
+redColor = "#FE2C55"
+redTextColor = "#D3123E"
+greenColor = "#00C566"
+greenTextColor = "#007A3D"
+yellowColor = "#FFB02E"
+yellowTextColor = "#8A5200"
+orangeColor = "#FFB02E"
+orangeTextColor = "#8A5200"
+blueColor = "#25F4EE"
+blueTextColor = "#0B6E6B"
+violetColor = "#8B5CF6"
+violetTextColor = "#6D28D9"
+grayColor = "#6B6B74"
+grayTextColor = "#6B6B74"
+chartCategoricalColors = ["#FE2C55", "#25F4EE", "#8B5CF6", "#FFB02E", "#6B6B74", "#00C566", "#161823"]
+chartSequentialColors = ["#fff1f4", "#ffe0e7", "#ffc2cf", "#ffa3b6", "#ff859e", "#fe6683", "#fe2c55", "#d3123e", "#a50e31", "#780a24"]
+dataframeBorderColor = "#E8E8EA"
+dataframeHeaderBackgroundColor = "#F8F8F9"
+dataframeHeaderTextColor = "#6B6B74"
+
+[theme.dark]
+primaryColor = "#FF4D6D"
+backgroundColor = "#0B0B0F"
+secondaryBackgroundColor = "#121217"
+codeBackgroundColor = "#121217"
+textColor = "#F1F1F2"
+linkColor = "#FF4D6D"
+borderColor = "#24242B"
+redColor = "#FF4D6D"
+redTextColor = "#FF4D6D"
+greenColor = "#00C566"
+greenTextColor = "#00C566"
+yellowColor = "#FFB02E"
+yellowTextColor = "#FFB02E"
+orangeColor = "#FFB02E"
+orangeTextColor = "#FFB02E"
+blueColor = "#25F4EE"
+blueTextColor = "#25F4EE"
+violetColor = "#8B5CF6"
+violetTextColor = "#A78BFA"
+grayColor = "#8A8A94"
+grayTextColor = "#8A8A94"
+chartCategoricalColors = ["#FF4D6D", "#25F4EE", "#8B5CF6", "#FFB02E", "#8A8A94", "#00C566", "#F1F1F2"]
+chartSequentialColors = ["#1a1016", "#2a121c", "#3d1424", "#55172e", "#701a39", "#8f1d45", "#b31f52", "#d92960", "#ff4d6d", "#ff8fa5"]
+dataframeBorderColor = "#24242B"
+dataframeHeaderBackgroundColor = "#121217"
+dataframeHeaderTextColor = "#8A8A94"
+
+[theme.light.sidebar]
+backgroundColor = "#F8F8F9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#161823"
+borderColor = "#E8E8EA"
+primaryColor = "#D3123E"
+linkColor = "#D3123E"
+
+[theme.dark.sidebar]
+backgroundColor = "#0B0B0F"
+secondaryBackgroundColor = "#121217"
+textColor = "#F1F1F2"
+borderColor = "#24242B"
+primaryColor = "#FF4D6D"
+linkColor = "#FF4D6D"

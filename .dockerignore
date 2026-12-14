@@ -1,0 +1,17 @@
+# Only the files the Dockerfile copies are needed; everything else stays out of the build context.
+.env
+.env.*
+.venv
+.git
+data
+raw-data
+models
+portfolio
+tests
+docs
+n8n
+cloudflare
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.validation-logs

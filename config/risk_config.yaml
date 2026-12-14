@@ -1,0 +1,55 @@
+# Risk scoring and ML configuration - EXPERIMENTAL PROTOTYPE ASSUMPTIONS (fictional portfolio simulation).
+# Weights, caps and thresholds are illustrative, not TikTok policy. Change them here; no code change needed.
+
+rule_score:
+  # Component weights (must sum to 1.0). Each component is scaled to 0..1 before weighting.
+  weights:
+    violation_frequency: 0.30
+    violation_severity: 0.25
+    transaction_anomaly: 0.20
+    repeat_violation: 0.15
+    investigation_history: 0.10
+  # Value at which a component reaches 1.0 (linear in between, capped).
+  caps:
+    violations_365d: 8            # violation_frequency: violations in the last 365 days
+    severity_points_365d: 20      # violation_severity: low=1, medium=2, high=3, critical=4, last 365 days
+    repeat_confirmed_same_type: 3 # repeat_violation: extra confirmed violations of an already-confirmed type
+    confirmed_investigations: 4   # investigation_history: investigations ending in violation_confirmed
+  # transaction_anomaly = max of the scaled signals below: (value - normal) / (cap - normal), clipped to 0..1
+  # normal ~ p90 and cap ~ p99 of sellers with >= 10 transactions (label-free calibration, batch etl_20261213T072600Z)
+  transaction_anomaly:
+    refund_rate:      {normal: 0.10, cap: 0.20}
+    chargeback_rate:  {normal: 0.07, cap: 0.17}
+    burst_ratio:      {normal: 2.0,  cap: 3.5}    # busiest day / average active day
+    min_transactions: 10                           # fewer transactions: component is 0 (not enough evidence)
+  severity_points: {low: 1, medium: 2, high: 3, critical: 4}
+  # Category thresholds on the 0..100 score (lower bound inclusive).
+  categories:
+    low: 0
+    medium: 30
+    high: 50
+    critical: 80
+
+anomaly:
+  model: isolation_forest
+  contamination: 0.05      # expected share of anomalous sellers; sets the is_anomaly cut-off
+  n_estimators: 300
+  random_state: 20261213
+
+supervised:
+  model: random_forest
+  label: is_high_risk_truth   # held-out ground truth from the generator (never a rule score)
+  split: {train: 0.6, validation: 0.2, test: 0.2}
+  random_state: 20261213
+  param_grid:
+    max_depth: [6, 10, null]
+    min_samples_leaf: [1, 5, 20]
+  n_estimators: 400
+  class_weight: balanced
+  threshold_metric: f1        # decision threshold chosen on the validation set
+
+features:
+  window_days: 365
+  recent_days: 90
+  # Excluded on purpose (label proxies in the simulation, see docs/MODEL_CARD.md):
+  excluded: [seller_status, seller_watchlist, seller_notes]

@@ -1,0 +1,26 @@
+{
+  // TikTok Operation dashboard: a Worker in front of one Cloudflare Container running Streamlit + the Governance API.
+  // Secrets (never in this file): SUPABASE_DB_READONLY_URL, SUPABASE_DB_AGENT_URL, GOV_API_KEY, GOV_REVIEWER_KEY.
+  // Set them with: npx wrangler secret put <NAME>   (see docs/DEPLOY.md)
+  "name": "tiktok-operation",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "tiktok-operation.farisradifana.my.id", "custom_domain": true }
+  ],
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "Dashboard",
+      "image": "../Dockerfile",
+      "image_build_context": "..",
+      "max_instances": 1,
+      "instance_type": "basic"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "DASHBOARD", "class_name": "Dashboard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dashboard"] }]
+}
