@@ -17,10 +17,26 @@
       "image_build_context": "..",
       "max_instances": 1,
       "instance_type": "basic"
+    },
+    {
+      // Live application. The scheduling policy cannot be changed in place, so this is a new application next to the
+      // legacy one above. The Worker routes all traffic here; the legacy entry stays only for rollback.
+      "name": "tiktok-operation-dashboard-do",
+      "class_name": "DashboardDO",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": { "dockerfile": "../Dockerfile", "build_context": ".." }
+      }
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "DASHBOARD", "class_name": "Dashboard" }]
+    "bindings": [
+      { "name": "DASHBOARD", "class_name": "Dashboard" },
+      { "name": "DASHBOARD_DO", "class_name": "DashboardDO" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Dashboard"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Dashboard"] },
+    { "tag": "v2", "new_sqlite_classes": ["DashboardDO"] }
+  ]
 }
