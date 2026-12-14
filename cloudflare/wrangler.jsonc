@@ -26,7 +26,6 @@
       "name": "tiktok-operation-dashboard-do",
       "class_name": "DashboardDO",
       "scheduling_policy": "durable_object",
-      "instance_type": "standard-1",
       "images": {
         "base": { "dockerfile": "../Dockerfile", "build_context": ".." }
       }
