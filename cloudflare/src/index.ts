@@ -5,12 +5,10 @@
  * URLs and API keys from Worker secrets at start; nothing secret is in the image or the repository.
  * The instance sleeps after 15 minutes without traffic, so the first visit after that takes a few seconds.
  */
-import { Container } from "@cloudflare/containers";
 import { DurableObject } from "cloudflare:workers";
 
 interface Env {
   /** Legacy application (`default` scheduling, deprecated). Kept only for rollback; it receives no traffic. */
-  DASHBOARD: DurableObjectNamespace<Dashboard>;
   /** Live application (`durable_object` scheduling). */
   DASHBOARD_DO: DurableObjectNamespace<DashboardDO>;
   SUPABASE_DB_READONLY_URL?: string;
@@ -56,18 +54,6 @@ function runtimeEnv(env: Env): Record<string, string> {
     if (value) out[name] = value;
   }
   return out;
-}
-
-/**
- * Legacy class on the deprecated `default` scheduling policy. No traffic reaches it any more.
- * Remove it (with a `deleted_classes` migration) once the old Container application has been deleted.
- */
-export class Dashboard extends Container<Env> {
-  defaultPort = 8501;
-  sleepAfter = "15m";
-
-  // Field initialisers run after the base constructor, so this.env is set here.
-  envVars = runtimeEnv(this.env);
 }
 
 const PORT = 8501;

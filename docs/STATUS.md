@@ -74,8 +74,9 @@ Dashboard gets a **Data Architecture** page that explains the six layers, each s
   `Governance Webhook Key` are set (owner, 2026-12-13). The owner imported and published the duplicate (2026-12-13). `GOV_WEBHOOK_KEY` added and two live questions answered from the Ask the agents page (2026-12-13). Live fixes made by the owner in n8n: webhook node on `Governance Webhook Key`, all 20 API nodes on `Governance API`, and `$(...).item` replaced by `$(...).first()` in the 5 agent memory keys and in gov-audit-payload, gov-audit-error and gov-reply (the builder `src/n8n_build/build.py` has the same fix). Still open: decide review #14 on the Human review page.
   Use a separate Telegram bot before enabling Telegram in the duplicate.
 - Hosting (2026-12-14): the owner unpublished the local n8n workflow so the hosted n8n owns the Telegram webhook.
-  Open: set `GEMINI_API_KEY` and `TELEGRAM_BOT_TOKEN` as Worker secrets (`docs/DEPLOY.md`), then rerun the deploy
-  workflow. Later, with approval: delete the legacy Container application and the `Dashboard` class.
+  All secrets are set. Verified live on 2026-12-14: Ask the agents answers (with audit and review queueing) and the
+  Telegram bot replies. The legacy Container application and the `Dashboard` class were deleted with the owner's
+  approval (migration `v3`). Each deploy or secret change now restarts the container on the next request.
 
 ## Latest checks (2026-12-13)
 

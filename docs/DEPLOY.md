@@ -32,10 +32,9 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
 
 The first application used the deprecated `default` scheduling policy, which cannot be changed in place. The live
 application is a second Container application, `tiktok-operation-dashboard-do`, with the `DashboardDO` class
-(migration tag `v2`). The legacy `Dashboard` class and its application stay deployed for rollback only and receive no
-traffic; the deploy log keeps a deprecation warning until they are removed. To remove them: delete the old Container
-application (`npx wrangler containers delete <id>`), then remove the legacy entry and class and add a `deleted_classes`
-migration. Both steps are destructive and need the owner's approval.
+(migration tag `v2`). With the owner's approval, the old Container application was deleted on 2026-12-14
+(`npx wrangler containers delete`) and the legacy `Dashboard` class was removed with a `deleted_classes` migration
+(tag `v3`).
 
 ## What works online
 
