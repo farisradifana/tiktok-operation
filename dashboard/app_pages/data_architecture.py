@@ -89,7 +89,7 @@ elif layer == "Taxonomy":
             pv = tp.pivot_table(index="product_category", columns="policy_risk_category", values="listings",
                                 aggfunc="sum", fill_value=0)
             pv = pv[[c for c in ("low", "medium", "high", "restricted") if c in pv]]
-            ui.chart(ch.heatmap(pv, log=True), "Listings by product category and policy risk.", "da_prod")
+            ui.chart(ch.heatmap(pv, root=True), "Listings by product category and policy risk.", "da_prod")
     a, b = st.columns(2)
     with a, ui.card("Enforcement severity", help="Fictional enforcement ladder, mildest first. Actions from level 4 "
                     "always need a human approver; AI may recommend them but never executes them."):

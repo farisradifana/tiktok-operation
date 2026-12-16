@@ -43,5 +43,9 @@ PRIORITY = {"P1": PINK, "P2": AMBER, "P3": VIOLET, "P4": "#C3C3CA"}
 
 # Sequential scales for heatmaps: pale to full accent.
 SEQ = [[0.0, "rgba(254, 44, 85, 0.04)"], [0.5, "rgba(254, 44, 85, 0.45)"], [1.0, PINK]]
+# Stepped ramp for heatmaps where every non-zero cell must show: zero stays faint, the first count jumps to a visible
+# tint, then deepens to full pink.
+SEQ_STEPS = [[0.0, "rgba(254, 44, 85, 0.04)"], [0.001, "rgba(254, 44, 85, 0.16)"], [0.35, "rgba(254, 44, 85, 0.40)"],
+             [0.7, "rgba(254, 44, 85, 0.70)"], [1.0, PINK]]
 SEQ_WARN = [[0.0, "rgba(255, 176, 46, 0.04)"], [0.5, "rgba(255, 176, 46, 0.45)"], [1.0, AMBER]]
 

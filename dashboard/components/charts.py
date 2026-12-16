@@ -11,6 +11,7 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import streamlit as st
 
 from dashboard.metrics.logic import label
 from dashboard.styles import tokens as tk
@@ -124,21 +125,29 @@ def lines(df: pd.DataFrame, x: str, series: Iterable[tuple[str, str, str]], *, p
 
 
 def heatmap(pivot: pd.DataFrame, *, scale=tk.SEQ, fmt: str = ",", height: int | None = None,
-            hover: str = "%{y} · %{x}: %{z:,}", xlabels: Sequence[str] | None = None, log: bool = False) -> go.Figure:
+            hover: str = "%{y} · %{x}: %{z:,}", xlabels: Sequence[str] | None = None, root: bool = False) -> go.Figure:
     """Heatmap of a pivot. xlabels replaces the column labels on the axis (e.g. country codes); hover can show the
-    full column name as %{customdata}. log=True colours by log(1 + value), so one very large cell does not leave the
-    rest of the grid near-blank; cell text and hover still show the real values."""
+    full column name as %{customdata}. root=True colours by the square root of the value on a pink ramp that starts
+    above zero: one very large cell no longer leaves the rest near-blank, small counts still read lighter than large
+    ones, and only a true zero stays uncoloured. Cell text and hover keep the real values."""
     z = pivot.values
     text = [[("" if pd.isna(v) else format(v, fmt)) for v in row] for row in z]
     full = [label(c) for c in pivot.columns]
     xs = list(xlabels) if xlabels is not None else full
     custom = [full for _ in range(len(pivot.index))]
-    if log:
-        z = np.log1p(pivot.astype(float).clip(lower=0).values)
+    if root:
+        z = np.sqrt(pivot.astype(float).clip(lower=0).values)
         hover = hover.replace("%{z:,}", "%{text}")
+        scale = tk.SEQ_STEPS
     fig = go.Figure(go.Heatmap(z=z, x=xs, y=[label(i) for i in pivot.index], customdata=custom,
                                colorscale=scale, showscale=False, text=text, texttemplate="%{text}", textfont_size=11,
                                hovertemplate=hover + "<extra></extra>", xgap=2, ygap=2))
+    if root:
+        fig.update_traces(zmin=0)  # the ramp starts at zero, so the smallest count is never drawn as "nothing"
+        # Plotly picks cell text colour from the cell colour without its transparency, which puts dark text on the
+        # pale tints in dark mode. The theme's ink reads on every step of this ramp, in both modes.
+        dark = getattr(st.context.theme, "type", "dark") != "light"
+        fig.update_traces(textfont_color="#F1F1F2" if dark else "#161823")
     fig.update_yaxes(autorange="reversed", showgrid=False)
     # Long column names ("Beauty & Personal Care") break onto two lines so neighbouring labels never overlap.
     fig.update_xaxes(side="top", tickangle=0, tickmode="array", tickvals=xs, ticktext=[wrap(x) for x in xs])
