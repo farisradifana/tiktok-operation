@@ -1,6 +1,6 @@
-# Runtime packages for the hosted container (dashboard + Governance API). Pinned to requirements.lock.
+# Runtime packages for the hosted container (HTML dashboard + Governance API). Pinned to requirements.lock.
+# Streamlit is not installed: the hosted dashboard is dashboard/web (FastAPI); the Streamlit app runs locally only.
 # The full requirements.txt adds the data generator, ETL, ML training and test tools, which the container does not run.
-streamlit==1.68.0
 plotly==7.2.0
 pandas==2.3.3
 numpy==2.5.5

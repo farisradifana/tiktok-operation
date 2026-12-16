@@ -1,5 +1,5 @@
 {
-  // TikTok Operation dashboard: a Worker in front of one Cloudflare Container running Streamlit, the Governance API and n8n.
+  // TikTok Operation dashboard: a Worker in front of one Cloudflare Container running the HTML dashboard (dashboard/web), the Governance API and n8n.
   // Secrets (never in this file): SUPABASE_DB_READONLY_URL, SUPABASE_DB_AGENT_URL, GOV_API_KEY, GOV_REVIEWER_KEY,
   // GOV_WEBHOOK_KEY, N8N_ENCRYPTION_KEY, GEMINI_API_KEY (optional GEMINI_API_KEY_1..5, GEMINI_API_KEY_TELEGRAM),
   // TELEGRAM_BOT_TOKEN.

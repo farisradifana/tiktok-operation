@@ -168,7 +168,8 @@ Fill in `.env` (database URLs, API keys). Never commit it.
 .\scripts\dashboard.cmd
 ```
 
-Open http://127.0.0.1:8501. For the agents, import the duplicate workflow into n8n (steps in
+Open http://127.0.0.1:8501. For the plain HTML version of the same dashboard (no Streamlit), run `.\scripts\web.cmd`
+and open http://127.0.0.1:8502 (see [docs/DASHBOARD.md](docs/DASHBOARD.md#html-version-no-streamlit-2026-12-16)). For the agents, import the duplicate workflow into n8n (steps in
 [docs/AGENTS.md](docs/AGENTS.md)), ask a question on the Ask the agents page or in the n8n chat, and decide the resulting review on the Human review page.
 
 ## Testing methodology

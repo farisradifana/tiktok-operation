@@ -1,7 +1,7 @@
 /**
  * Worker in front of the TikTok Operation dashboard container (fictional simulation).
  *
- * Every request, including Streamlit's WebSocket, goes to one container instance. The container gets the database
+ * Every request goes to one container instance, which serves the HTML dashboard (dashboard/web). The container gets the database
  * URLs and API keys from Worker secrets at start; nothing secret is in the image or the repository.
  * The instance sleeps after 15 minutes without traffic, so the first visit after that takes a few seconds.
  */
@@ -67,12 +67,12 @@ const TELEGRAM_WEBHOOK_PREFIX = "/webhook/62b953ec-e867-436b-a010-ea0a0aa40127/"
 const N8N_READY_ATTEMPTS = 150; // x 200 ms wait (+ up to 1 s per try): n8n imports and publishes before it listens.
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const CONTAINER_VERSION_KEY = "containerVersion"; // Worker version that started the running container
-const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit cold start is usually 5-20 s.
+const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): a cold start is usually 5-20 s.
 
 /**
  * Live class on the `durable_object` scheduling policy, using the Durable Object Container API directly.
- * It starts the container on the first request, waits for Streamlit's health endpoint, then proxies every request,
- * including Streamlit's WebSocket, to port 8501.
+ * It starts the container on the first request, waits for the dashboard's health endpoint, then proxies every request
+ * to port 8501 (WebSockets are still bridged, though the HTML dashboard opens none).
  */
 export class DashboardDO extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
@@ -112,8 +112,8 @@ export class DashboardDO extends DurableObject<Env> {
       return n8n.fetch(request.url.replace("https:", "http:"), request);
     }
 
-    // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh allows the public
-    // origin in Streamlit so its WebSocket origin check still passes.
+    // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh gives the
+    // dashboard the public origin (WEB_PUBLIC_ORIGIN) so its same-origin check on POSTs still passes.
     const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
     return response.webSocket ? bridge(response) : response;
   }
@@ -132,7 +132,7 @@ export class DashboardDO extends DurableObject<Env> {
     if (!container.running) {
       container.start({
         image: container.images.base,
-        // 4 GiB: Streamlit, the Governance API and n8n (with its Code-node task runner) share this instance.
+        // 4 GiB: the dashboard, the Governance API and n8n (with its Code-node task runner) share this instance.
         instance: "standard-1",
         // The dashboard reads Supabase over the Internet; the Container class allowed this by default, start() does not.
         enableInternet: true,
@@ -142,7 +142,7 @@ export class DashboardDO extends DurableObject<Env> {
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
 
-    if (!(await waitFor(container.getTcpPort(PORT), "http://container/_stcore/health", READY_ATTEMPTS))) {
+    if (!(await waitFor(container.getTcpPort(PORT), "http://container/healthz", READY_ATTEMPTS))) {
       throw new Error(`Container did not become ready on port ${PORT}`);
     }
   }
@@ -165,7 +165,7 @@ async function waitFor(port: Fetcher, url: string, attempts: number): Promise<bo
 
 /**
  * Accept both ends of a container WebSocket inside the Durable Object and relay messages. A socket that only passed
- * through would not keep the Durable Object (and so the container) active while Streamlit's session is open.
+ * through would not keep the Durable Object (and so the container) active while a session is open.
  */
 function bridge(response: Response): Response {
   const upstream = response.webSocket!;

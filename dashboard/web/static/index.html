@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Governance dashboard · fictional simulation</title>
+  <meta name="description" content="AI governance and operational risk dashboard on synthetic data. Fictional simulation: not TikTok's internal systems, data or policies.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <script defer src="/vendor/plotly.min.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <div class="shell" id="shell">
+    <aside class="side" id="side" aria-label="Navigation and filters">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div><b>Governance</b><span class="badge-sim" title="Synthetic data. Every seller, policy, team and threshold is fictional; this is not TikTok's internal architecture or data.">Fictional simulation</span></div>
+      </div>
+      <nav class="nav" id="nav" aria-label="Pages"></nav>
+      <section class="filters" id="filters" aria-label="Filters"></section>
+      <p class="side-foot" id="foot"></p>
+    </aside>
+    <main class="main" id="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu" type="button" aria-label="Open navigation" aria-controls="side" aria-expanded="false"></button>
+        <h1 id="title">Loading</h1>
+        <span class="cap" id="caption"></span>
+        <button class="icon-btn" id="theme" type="button"></button>
+      </header>
+      <div class="blocks" id="blocks" aria-live="polite"></div>
+    </main>
+  </div>
+  <noscript>This dashboard needs JavaScript.</noscript>
+</body>
+</html>

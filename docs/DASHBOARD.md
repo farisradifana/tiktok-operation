@@ -12,6 +12,28 @@ threshold and owner shown is fictional. Nothing here describes TikTok's real sys
 Opens http://127.0.0.1:8501. Needs `SUPABASE_DB_READONLY_URL` in `.env`, which connects as role `gov_reader`
 (read-only, `default_transaction_read_only`, 30 s statement timeout).
 
+### HTML version (no Streamlit, 2026-12-16)
+
+```powershell
+.\scripts\web.cmd
+```
+
+Opens http://127.0.0.1:8502. Same pages, queries, metrics and charts as the Streamlit app, served as plain
+HTML/CSS/JS by a small FastAPI app in `dashboard/web/`. Each page is a JSON view model from
+`GET /api/page/<slug>` that `static/app.js` draws (Plotly.js is served locally from the installed `plotly`
+package, no CDN). Filters and page settings live in the URL, so every view is a shareable link.
+
+- **Separate app, on purpose.** It is not mounted in the Governance API (`src/api`): its read endpoints need no key,
+  and the Governance API stays role-keyed. Reviews still go through the Governance API with the reviewer key, which
+  stays on the server; Ask the agents still goes through the n8n webhook and the question cap.
+- **Security.** Binds to 127.0.0.1 (refuses another host without `--allow-remote`). Every POST needs the
+  `X-Requested-With: tt-dashboard` header and a same-origin `Origin`; CSP `script-src 'self'` with no inline
+  script; `X-Frame-Options: DENY`; `/api/*` is `no-store`. Filters are checked against allow-lists (bad value: 400).
+  Text is drawn with `textContent`; the only server HTML is table markup, escaped in `dashboard/components/tables.py`.
+- **States.** Database down: 503 and a retry card. Governance API down: an error card on Human review.
+- **Tests.** `tests/test_web.py` (offline: fake store, agents and review API).
+- **Not yet switched for hosting.** The Docker image and Cloudflare container still start the Streamlit app.
+
 ## Pages and the question each answers
 
 | Page | Question | Main views |
@@ -51,6 +73,7 @@ multi-selects are bound to the URL, so a filtered view can be shared. The seller
 | Metrics / business logic | `dashboard/metrics/catalog.py`, `logic.py`, `semantic.py` | Definitions, thresholds, deltas, alerts, formatting |
 | Visualization | `dashboard/components/charts.py` | Plotly figures on the shared tokens |
 | UI | `dashboard/components/ui.py`, `dashboard/app_pages/*.py`, `dashboard/app.py` | No SQL in pages |
+| HTML app | `dashboard/web/server.py`, `data.py`, `view.py`, `graph.py`, `pages/*.py`, `static/` | JSON view models, no SQL in pages; shared `components/tables.py` |
 | Tokens | `dashboard/styles/tokens.py`, `.streamlit/config.toml`, `dashboard/styles/theme.css` | TikTok colours, Apple-style layer; see Design system |
 
 ## Design system (TikTok colours × Apple HIG, 2026-12-13)
