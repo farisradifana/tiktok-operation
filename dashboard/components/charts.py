@@ -11,7 +11,6 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import streamlit as st
 
 from dashboard.metrics.logic import label
 from dashboard.styles import tokens as tk
@@ -145,9 +144,10 @@ def heatmap(pivot: pd.DataFrame, *, scale=tk.SEQ, fmt: str = ",", height: int | 
     if root:
         fig.update_traces(zmin=0)  # the ramp starts at zero, so the smallest count is never drawn as "nothing"
         # Plotly picks cell text colour from the cell colour without its transparency, which puts dark text on the
-        # pale tints in dark mode. White (dark theme) and the theme ink (light) read on every step of this ramp.
-        dark = getattr(st.context.theme, "type", "dark") != "light"
-        fig.update_traces(textfont_color="#FFFFFF" if dark else "#161823")  # white in dark theme, on request
+        # pale tints in dark mode. The real colour (black in light theme, white in dark) is set in theme.css on
+        # .heatmap-label text: Streamlit switches theme in the browser without rerunning Python, so a colour chosen
+        # here from st.context.theme goes stale. This value is only the fallback if the stylesheet does not load.
+        fig.update_traces(textfont_color="#161823")
     fig.update_yaxes(autorange="reversed", showgrid=False)
     # Long column names ("Beauty & Personal Care") break onto two lines so neighbouring labels never overlap.
     fig.update_xaxes(side="top", tickangle=0, tickmode="array", tickvals=xs, ticktext=[wrap(x) for x in xs])

@@ -258,3 +258,7 @@ button[kind="primary"]:hover { filter: brightness(.92); }
 }
 [data-testid="stChatInput"] div:focus-within:has(> textarea, > * textarea) { border-color: transparent !important; box-shadow: none !important; }
 [data-testid="stChatInput"][data-testid]:focus-within > div:has(textarea, textarea) { border-color: var(--tt-cyan) !important; box-shadow: none !important; }
+
+/* Policy-risk heatmap (Taxonomy) cell numbers: black in light theme, white in dark, on request. In CSS, not Python,
+   because the theme toggle does not rerun the script; !important beats the fill Plotly writes inline. */
+.st-key-da_prod .heatmap-label text { fill: light-dark(#000000, #FFFFFF) !important; }
