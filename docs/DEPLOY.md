@@ -72,6 +72,11 @@ Telegram delivers a bot's messages to one webhook only. Each time the hosted n8n
 (the owner unpublished it on 2026-12-14); publishing it again moves the bot back to the local n8n until the container
 next starts.
 
+Telegram resends an update when the webhook does not answer in time, which happens when a message wakes the
+sleeping container (startup takes about 90 s). The Worker forwards each `update_id` to n8n at most once: a resend
+that arrives while the first copy is still in flight waits for it, and one that arrives after a successful forward is
+acknowledged without reaching n8n. Before this guard a cold-start message got two different answers.
+
 ## Secrets
 
 GitHub repository secrets (Settings > Secrets and variables > Actions):

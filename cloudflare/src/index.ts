@@ -67,6 +67,8 @@ const TELEGRAM_WEBHOOK_PREFIX = "/webhook/62b953ec-e867-436b-a010-ea0a0aa40127/"
 const N8N_READY_ATTEMPTS = 150; // x 200 ms wait (+ up to 1 s per try): n8n imports and publishes before it listens.
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const CONTAINER_VERSION_KEY = "containerVersion"; // Worker version that started the running container
+const TELEGRAM_SEEN_KEY = "telegramSeen"; // update_ids already forwarded to n8n, newest last
+const TELEGRAM_SEEN_MAX = 500;
 const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): a cold start is usually 5-20 s.
 
 /**
@@ -76,6 +78,8 @@ const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): a cold start
  */
 export class DashboardDO extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
+  // Telegram deliveries still being forwarded, by update_id: a redelivery of the same update waits for this one.
+  private telegramInFlight = new Map<number, Promise<number>>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -87,35 +91,94 @@ export class DashboardDO extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    // Concurrent requests share one startup and readiness check; a failed attempt is retried by the next request.
-    this.starting ??= this.startAndWaitForPort().finally(() => {
-      this.starting = undefined;
-    });
-    try {
-      await this.starting;
-    } catch (error) {
-      console.error("dashboard container did not become ready", error);
+    const url = new URL(request.url);
+    if (url.pathname.startsWith(TELEGRAM_WEBHOOK_PREFIX)) {
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      return this.telegram(request);
+    }
+
+    if (!(await this.ready())) {
       return new Response("The dashboard is starting. Reload in a few seconds.", {
         status: 503,
         headers: { "retry-after": "5", "content-type": "text/plain; charset=utf-8" },
       });
     }
 
-    const url = new URL(request.url);
-    if (url.pathname.startsWith(TELEGRAM_WEBHOOK_PREFIX)) {
-      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-      const n8n = this.ctx.container!.getTcpPort(N8N_PORT);
-      if (!(await waitFor(n8n, "http://container/healthz", N8N_READY_ATTEMPTS))) {
-        // Telegram retries a failed delivery, so a cold start loses no message.
-        return new Response("Starting", { status: 503, headers: { "retry-after": "10" } });
-      }
-      return n8n.fetch(request.url.replace("https:", "http:"), request);
-    }
-
     // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh gives the
     // dashboard the public origin (WEB_PUBLIC_ORIGIN) so its same-origin check on POSTs still passes.
     const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
     return response.webSocket ? bridge(response) : response;
+  }
+
+  /** Start the container if needed and wait for the dashboard. Concurrent requests share one attempt. */
+  private async ready(): Promise<boolean> {
+    this.starting ??= this.startAndWaitForPort().finally(() => {
+      this.starting = undefined;
+    });
+    try {
+      await this.starting;
+      return true;
+    } catch (error) {
+      console.error("dashboard container did not become ready", error);
+      return false;
+    }
+  }
+
+  /**
+   * Forward one Telegram update to n8n, at most once. A cold start can take longer than Telegram waits, and Telegram
+   * then delivers the same update again; without this the bot answered twice. A redelivery that arrives while the
+   * first copy is in flight waits for its result, and one that arrives after a successful forward is acknowledged
+   * without reaching n8n. A failed forward is not recorded, so Telegram's retry still gets through.
+   */
+  private async telegram(request: Request): Promise<Response> {
+    const body = await request.text();
+    let updateId: number | undefined;
+    try {
+      const id = (JSON.parse(body) as { update_id?: unknown }).update_id;
+      if (typeof id === "number" && Number.isSafeInteger(id)) updateId = id;
+    } catch {
+      // not JSON: n8n rejects it
+    }
+    const forward = async (): Promise<number> => {
+      if (!(await this.ready())) return 503;
+      const n8n = this.ctx.container!.getTcpPort(N8N_PORT);
+      if (!(await waitFor(n8n, "http://container/healthz", N8N_READY_ATTEMPTS))) return 503;
+      const response = await n8n.fetch(request.url.replace("https:", "http:"), {
+        method: "POST",
+        headers: request.headers,
+        body,
+      });
+      await response.body?.cancel();
+      return response.status;
+    };
+    const reply = (status: number) =>
+      status < 300
+        ? new Response(null, { status: 200 })
+        : new Response("Starting", { status: status === 503 ? 503 : status, headers: { "retry-after": "10" } });
+
+    if (updateId === undefined) return reply(await forward());
+    const seen = (await this.ctx.storage.get<number[]>(TELEGRAM_SEEN_KEY)) ?? [];
+    if (seen.includes(updateId)) {
+      console.log("telegram redelivery skipped");
+      return reply(200);
+    }
+    const running = this.telegramInFlight.get(updateId);
+    if (running) {
+      console.log("telegram redelivery joined the delivery in flight");
+      return reply(await running);
+    }
+    const attempt = forward();
+    this.telegramInFlight.set(updateId, attempt);
+    try {
+      const status = await attempt;
+      if (status < 300) {
+        const latest = (await this.ctx.storage.get<number[]>(TELEGRAM_SEEN_KEY)) ?? [];
+        await this.ctx.storage.put(TELEGRAM_SEEN_KEY, [...latest, updateId].slice(-TELEGRAM_SEEN_MAX));
+      }
+      return reply(status);
+    } finally {
+      this.telegramInFlight.delete(updateId);
+    }
   }
 
   private async startAndWaitForPort(): Promise<void> {
