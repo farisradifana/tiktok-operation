@@ -86,7 +86,11 @@ def test_index_and_static_have_security_headers(env):
     r = env.c.get("/")
     assert r.status_code == 200 and "/static/app.js" in r.text and "Fictional simulation" in r.text
     csp = r.headers["content-security-policy"]
-    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp and "unsafe-eval" not in csp
+    assert "frame-ancestors 'none'" in csp and "unsafe-eval" not in csp
+    directives = dict(d.strip().split(" ", 1) for d in csp.split(";"))
+    # Only 'self' plus Cloudflare Web Analytics' beacon host may run scripts; no inline script, no wildcard.
+    assert directives["script-src"] == "'self' https://static.cloudflareinsights.com"
+    assert directives["connect-src"] == "'self' https://cloudflareinsights.com"
     assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff"
     assert env.c.get("/seller-risk").status_code == 200
     assert env.c.get("/nope").status_code == 404

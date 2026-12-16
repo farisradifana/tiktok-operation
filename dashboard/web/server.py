@@ -77,9 +77,13 @@ PAGES: dict[str, tuple] = {
     "data-architecture": (data_architecture, "Data architecture", "account_tree", "Govern", {"cats", "vtypes", "risk"}),
 }
 
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-       "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
-       "frame-ancestors 'none'")
+# Cloudflare Web Analytics (free): on the hosted site Cloudflare injects its beacon script, which loads from
+# static.cloudflareinsights.com and reports to cloudflareinsights.com. Only those two hosts are allowed besides 'self'.
+CF_ANALYTICS_SCRIPT = "https://static.cloudflareinsights.com"
+CF_ANALYTICS_REPORT = "https://cloudflareinsights.com"
+CSP = (f"default-src 'self'; script-src 'self' {CF_ANALYTICS_SCRIPT}; style-src 'self' 'unsafe-inline'; "
+       f"img-src 'self' data: blob:; font-src 'self'; connect-src 'self' {CF_ANALYTICS_REPORT}; object-src 'none'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
 class BadRequest(ValueError):

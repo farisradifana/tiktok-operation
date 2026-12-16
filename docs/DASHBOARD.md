@@ -27,8 +27,8 @@ package, no CDN). Filters and page settings live in the URL, so every view is a 
   and the Governance API stays role-keyed. Reviews still go through the Governance API with the reviewer key, which
   stays on the server; Ask the agents still goes through the n8n webhook and the question cap.
 - **Security.** Binds to 127.0.0.1 (refuses another host without `--allow-remote`). Every POST needs the
-  `X-Requested-With: tt-dashboard` header and a same-origin `Origin`; CSP `script-src 'self'` with no inline
-  script; `X-Frame-Options: DENY`; `/api/*` is `no-store`. Filters are checked against allow-lists (bad value: 400).
+  `X-Requested-With: tt-dashboard` header and a same-origin `Origin`; CSP `script-src 'self'` (plus Cloudflare Web Analytics'
+  beacon host, `static.cloudflareinsights.com`, which reports to `cloudflareinsights.com`) with no inline script; `X-Frame-Options: DENY`; `/api/*` is `no-store`. Filters are checked against allow-lists (bad value: 400).
   Text is drawn with `textContent`; the only server HTML is table markup, escaped in `dashboard/components/tables.py`.
 - **States.** Database down: 503 and a retry card. Governance API down: an error card on Human review.
 - **Tests.** `tests/test_web.py` (offline: fake store, agents and review API).
