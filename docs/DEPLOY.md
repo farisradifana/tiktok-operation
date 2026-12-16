@@ -6,9 +6,8 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
 
 - `cloudflare/` holds a Cloudflare Worker (`src/index.ts`) and a Durable Object, `DashboardDO`, that owns one
   Cloudflare Container (scheduling policy `durable_object`, instance type `standard-1`: 4 GiB). The Worker sends every
-  request to that object, which starts the container if needed, waits for the dashboard's `/healthz` and proxies the
-  request. (Since 2026-12-16 the hosted dashboard is the HTML app in `dashboard/web`, not Streamlit; the WebSocket
-  bridge is kept but the HTML app opens no WebSocket.)
+  request to that object, which starts the container if needed, waits for Streamlit's health check and proxies the
+  request, including Streamlit's WebSocket (bridged inside the object so an open session keeps the container awake).
 - The image is built from the root `Dockerfile`. It holds the dashboard, `src/db`, `src/api`, n8n 2.35.7 (installed
   with Node 22 in a separate build stage) and the workflow `n8n/tiktok-governance-intelligence.workflow.json`. No data
   files, models, tests or secrets go into it (`.dockerignore`).
@@ -17,13 +16,12 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
   - n8n through `deploy/n8n_bootstrap.py`: it imports the workflow's 9 credentials from Worker secrets (through a
     private temporary file that is deleted at once), imports and publishes the workflow, then runs `n8n start` on port
     5678 with only the variables n8n needs (no database URL, no reviewer key; Code nodes cannot read the environment);
-  - the HTML dashboard (`python -m dashboard.web --allow-remote`) on port 8501. The image no longer installs
-    Streamlit; the Streamlit app (`.\scripts\dashboard.cmd`) still runs locally.
+  - Streamlit on port 8501.
 - The Worker forwards nothing to n8n except `POST /webhook/62b953ec-e867-436b-a010-ea0a0aa40127/...`, the Telegram
   Trigger's webhook, which n8n checks with Telegram's secret-token header. The n8n editor, its REST API and the
   `governance-chat` webhook are not reachable from the Internet.
-- The dashboard receives `Host: container` from the container runtime, so `start.sh` sets `WEB_PUBLIC_ORIGIN` to the
-  public origin. The same-origin check on POSTs stays on: a POST from any other origin gets 403.
+- Streamlit receives `Host: container` from the container runtime, so `start.sh` allows the public origin with
+  `--server.corsAllowedOrigins`. CORS protection stays on: a WebSocket from any other origin gets 403.
 - The container sleeps after 15 minutes without traffic. The first visit after that waits while it starts; n8n needs
   about a minute longer than the dashboard. A Telegram message that arrives during a cold start gets 503 and Telegram
   delivers it again.
@@ -75,7 +73,13 @@ next starts.
 Telegram resends an update when the webhook does not answer in time, which happens when a message wakes the
 sleeping container (startup takes about 90 s). The Worker forwards each `update_id` to n8n at most once: a resend
 that arrives while the first copy is still in flight waits for it, and one that arrives after a successful forward is
-acknowledged without reaching n8n. Before this guard a cold-start message got two different answers.
+acknowledged without reaching n8n.
+
+Only one bot may point its webhook at this URL. On 2026-12-16 every group message got two answers because a second
+bot (the one used before the token change of 2026-12-14) was still in the group with its webhook set here: Telegram
+sent the same message as two updates, one per bot, and n8n answered both through the current bot. The owner revoked
+the old bot's token and the group then got one answer. If it happens again, remove the old bot from the group or call
+`deleteWebhook` with its token.
 
 ## Secrets
 
@@ -101,7 +105,7 @@ Worker secrets, set once from `cloudflare/` with `npx wrangler secret put <NAME>
 | `TELEGRAM_BOT_TOKEN` | Token of the bot the workflow's Telegram nodes use |
 
 Never set `SUPABASE_DB_URL` (owner role) on the Worker. `GOV_WEBHOOK_KEY` was kept off the Worker until n8n moved into
-the container (2026-12-14); it now authenticates only the loopback call from the dashboard to n8n. A new secret value
+the container (2026-12-14); it now authenticates only the loopback call from Streamlit to n8n. A new secret value
 reaches the container the next time it starts: run the deploy workflow again (Actions > Deploy dashboard > Run
 workflow) to restart it at once. A `durable_object` container otherwise keeps running across deploys, so the Durable
 Object records the Worker version (`CF_VERSION_METADATA`) that started it and restarts it on the first request after
