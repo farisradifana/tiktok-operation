@@ -32,7 +32,8 @@ package, no CDN). Filters and page settings live in the URL, so every view is a 
   Text is drawn with `textContent`; the only server HTML is table markup, escaped in `dashboard/components/tables.py`.
 - **States.** Database down: 503 and a retry card. Governance API down: an error card on Human review.
 - **Tests.** `tests/test_web.py` (offline: fake store, agents and review API).
-- **Not yet switched for hosting.** The Docker image and Cloudflare container still start the Streamlit app.
+- **Not used for hosting.** The hosted site ran this HTML app briefly on 2026-12-16 and was rolled back to Streamlit
+  the same day at the owner's request. The HTML app still runs locally with `.\scripts\web.cmd`.
 
 ## Pages and the question each answers
 

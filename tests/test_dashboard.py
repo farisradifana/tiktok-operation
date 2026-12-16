@@ -322,3 +322,17 @@ def test_chart_axes_read_precisely():
     assert list(fig.layout.xaxis.ticktext) == ["Beauty &<br>Personal Care", "Fashion"]
     assert fig.layout.paper_bgcolor == "rgba(0,0,0,0)"  # charts sit on the card, not in a box of their own
 
+
+
+def test_pages_only_call_existing_ui_and_chart_helpers():
+    """Every ui.<name> / ch.<name> a Streamlit page calls exists (a missing ui.table once crashed Data architecture)."""
+    from dashboard.components import charts, ui
+    root = Path(__file__).resolve().parents[1] / "dashboard"
+    files = [root / "app.py", *sorted((root / "app_pages").glob("*.py"))]
+    missing = []
+    for f in files:
+        src = f.read_text(encoding="utf-8")
+        for mod, name in re.findall(r"\b(ui|ch)\.([A-Za-z_]\w*)", src):
+            if not hasattr(ui if mod == "ui" else charts, name):
+                missing.append(f"{f.name}: {mod}.{name}")
+    assert not missing, missing

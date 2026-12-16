@@ -1,4 +1,4 @@
-# Hosted image: HTML dashboard (dashboard/web, FastAPI; public, port 8501) + Governance API (loopback only, port 8800)
+# Hosted image: Streamlit dashboard (public, port 8501) + Governance API (loopback only, port 8800)
 # + n8n with the governance workflow (port 5678; the Worker forwards only the Telegram webhook path to it).
 # Built by wrangler in GitHub Actions and run on Cloudflare Containers (see cloudflare/ and docs/DEPLOY.md).
 # No secrets are baked in: database URLs and API keys arrive at runtime from Worker secrets.
@@ -22,6 +22,7 @@ WORKDIR /app
 COPY requirements-deploy.txt .
 RUN pip install -r requirements-deploy.txt
 
+COPY .streamlit ./.streamlit
 COPY dashboard ./dashboard
 COPY src/__init__.py ./src/__init__.py
 COPY src/db ./src/db

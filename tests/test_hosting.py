@@ -142,20 +142,3 @@ def test_telegram_status_reports_webhook_without_token(monkeypatch):
     monkeypatch.setattr(boot.urllib.request, "urlopen", broken)
     line = boot.telegram_status(token, origin)
     assert line.startswith("telegram check failed") and token not in line
-
-
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def test_container_serves_the_html_dashboard():
-    """Hosting runs dashboard/web on 8501 behind the Worker, which waits for its /healthz; Streamlit is not installed."""
-    start = (ROOT / "deploy" / "start.sh").read_text(encoding="utf-8")
-    assert "exec python -W ignore -m dashboard.web --allow-remote" in start
-    assert "WEB_PORT=8501" in start and "WEB_PUBLIC_ORIGIN=" in start and "streamlit" not in start
-    worker = (ROOT / "cloudflare" / "src" / "index.ts").read_text(encoding="utf-8")
-    assert "const PORT = 8501;" in worker and '"http://container/healthz", READY_ATTEMPTS' in worker
-    assert "_stcore" not in worker
-    reqs = [ln.split("==")[0] for ln in (ROOT / "requirements-deploy.txt").read_text().splitlines()
-            if ln and not ln.startswith("#")]
-    assert "streamlit" not in reqs and {"fastapi", "uvicorn", "plotly", "pandas"} <= set(reqs)
-    assert ".streamlit" not in (ROOT / "Dockerfile").read_text(encoding="utf-8")

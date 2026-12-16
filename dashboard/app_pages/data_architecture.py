@@ -61,14 +61,24 @@ if layer == "Ontology":
 # ---- taxonomy ------------------------------------------------------------------------------------------------------------
 elif layer == "Taxonomy":
     a, b = st.columns(2)
-    with a, ui.card("Violation type and severity", help="Violations in the period: type (inner ring) by severity "
-                    "(outer ring)."):
+    with a, ui.card("Violation type and severity", help="Violations in the period: one bar per violation type, split "
+                    "by severity from low to critical. Longest bar on top."):
         tv = ui.data("TAXONOMY_VIOLATIONS", f)
         if tv.empty:
             ui.empty()
         else:
-            ui.chart(ch.sunburst(tv, ["violation_type", "violation_severity"], "violations", colors=tk.RISK),
-                     "Violation taxonomy by type and severity.", "da_sun")
+            sev = [s for s in tk.RISK if s in set(tv["violation_severity"])]
+            pv = tv.pivot_table(index="violation_type", columns="violation_severity", values="violations",
+                                aggfunc="sum", fill_value=0).reindex(columns=sev, fill_value=0)
+            pv = pv.loc[pv.sum(axis=1).sort_values().index].reset_index()  # Plotly draws the first row at the bottom
+            pv["type"] = pv["violation_type"].map(lambda c: ch.wrap(label(c), 12))
+            fig = ch.stacked(pv, "type", [(s, label(s), tk.RISK[s]) for s in sev], horizontal=True,
+                             height=max(260, 44 * len(pv) + 70))
+            fig.update_yaxes(showgrid=False, type="category")
+            # Legend reads low to critical, like the segments. Type labels wrap onto two lines so the plot area, and
+            # with it the legend, is wide enough for all four severities on one line.
+            fig.update_layout(legend=dict(traceorder="normal"))
+            ui.chart(fig, "Violations by type, stacked by severity.", "da_type_sev")
     with b, ui.card("Product category and policy risk", help="Listings by product category and fictional policy "
                     "risk category."):
         tp = ui.data("TAXONOMY_PRODUCTS", f)

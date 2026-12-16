@@ -1,7 +1,7 @@
 {
   "name": "tiktok-operation-dashboard",
   "private": true,
-  "description": "Cloudflare Worker that serves the TikTok Operation HTML dashboard from a Cloudflare Container.",
+  "description": "Cloudflare Worker that serves the TikTok Operation Streamlit dashboard from a Cloudflare Container.",
   "scripts": {
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit"
