@@ -145,9 +145,9 @@ def heatmap(pivot: pd.DataFrame, *, scale=tk.SEQ, fmt: str = ",", height: int | 
     if root:
         fig.update_traces(zmin=0)  # the ramp starts at zero, so the smallest count is never drawn as "nothing"
         # Plotly picks cell text colour from the cell colour without its transparency, which puts dark text on the
-        # pale tints in dark mode. The theme's ink reads on every step of this ramp, in both modes.
+        # pale tints in dark mode. White (dark theme) and the theme ink (light) read on every step of this ramp.
         dark = getattr(st.context.theme, "type", "dark") != "light"
-        fig.update_traces(textfont_color="#F1F1F2" if dark else "#161823")
+        fig.update_traces(textfont_color="#FFFFFF" if dark else "#161823")  # white in dark theme, on request
     fig.update_yaxes(autorange="reversed", showgrid=False)
     # Long column names ("Beauty & Personal Care") break onto two lines so neighbouring labels never overlap.
     fig.update_xaxes(side="top", tickangle=0, tickmode="array", tickvals=xs, ticktext=[wrap(x) for x in xs])
