@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.components import charts as ch
+from dashboard.components import diagram as dg
 from dashboard.components import ui
 from dashboard.filters import SELLER_ID
 from dashboard.metrics.catalog import METRICS
@@ -88,7 +89,7 @@ elif layer == "Taxonomy":
             pv = tp.pivot_table(index="product_category", columns="policy_risk_category", values="listings",
                                 aggfunc="sum", fill_value=0)
             pv = pv[[c for c in ("low", "medium", "high", "restricted") if c in pv]]
-            ui.chart(ch.heatmap(pv), "Listings by product category and policy risk.", "da_prod")
+            ui.chart(ch.heatmap(pv, log=True), "Listings by product category and policy risk.", "da_prod")
     a, b = st.columns(2)
     with a, ui.card("Enforcement severity", help="Fictional enforcement ladder, mildest first. Actions from level 4 "
                     "always need a human approver; AI may recommend them but never executes them."):
@@ -120,39 +121,34 @@ elif layer == "Knowledge graph":
     if kg.empty:
         ui.empty("No violations for this seller")
         st.stop()
-    triples, nodes = [], {}
+    g, triples = dg.Graph(), []
 
-    def node(i: str, text: str, kind: str) -> str:
-        nodes[i] = (text, kind)
-        return i
+    def link(a_: str, pred: str, b_: str) -> None:
+        g.edge(a_, b_, pred)
+        triples.append((a_, pred, b_))
 
-    s = node(raw, raw, "seller")
+    s = g.node(raw, raw, "seller")
     for r in kg.itertuples():
-        v = node(r.violation_id, f"{r.violation_id}\\n{label(r.violation_type)} · {r.violation_severity}", "violation")
+        v = g.node(r.violation_id, f"{r.violation_id}\n{label(r.violation_type)} · {r.violation_severity}", "violation")
         if pd.notna(r.product_id):
-            p = node(r.product_id, f"{r.product_id}\\n{label(r.product_category)}", "product")
-            triples += [(s, "sells", p), (p, "flagged_by", v)]
+            p = g.node(r.product_id, f"{r.product_id}\n{label(r.product_category)}", "product")
+            link(s, "sells", p)
+            link(p, "flagged_by", v)
         else:
-            triples.append((s, "commits", v))
+            link(s, "commits", v)
         if pd.notna(r.investigation_id):
-            i = node(r.investigation_id, f"{r.investigation_id}\\n{label(r.investigation_result)}", "investigation")
-            triples.append((v, "investigated_by", i))
+            i = g.node(r.investigation_id, f"{r.investigation_id}\n{label(r.investigation_result)}", "investigation")
+            link(v, "investigated_by", i)
         if pd.notna(r.enforcement_id):
-            e = node(r.enforcement_id, f"{r.enforcement_id}\\n{label(r.enforcement_type)}", "enforcement")
-            triples.append(((i if pd.notna(r.investigation_id) else v), "results_in", e))
+            e = g.node(r.enforcement_id, f"{r.enforcement_id}\n{label(r.enforcement_type)}", "enforcement")
+            link(i if pd.notna(r.investigation_id) else v, "results_in", e)
             if pd.notna(r.appeal_id):
-                a_ = node(r.appeal_id, f"{r.appeal_id}\\n{label(r.reviewer_decision)}", "appeal")
-                triples.append((e, "appealed_by", a_))
-    fill = {"seller": "#3e63dd", "product": "#eef1fc", "violation": "#fbeed2", "investigation": "#eef1fc",
-            "enforcement": "#f6dcdd", "appeal": "#f1f1ef"}
-    lines = [f'"{k}" [label="{t}", fillcolor="{fill[kind]}"{", fontcolor=white" if kind == "seller" else ""}];'
-             for k, (t, kind) in nodes.items()]
-    edges = [f'"{a_}" -> "{b_}" [label="{p_}"];' for a_, p_, b_ in dict.fromkeys(triples)]
-    dot = "digraph G { rankdir=LR; bgcolor=\"transparent\"; " + ENTITY + EDGE + " ".join(lines + edges) + " }"
+                a_ = g.node(r.appeal_id, f"{r.appeal_id}\n{label(r.reviewer_decision)}", "appeal")
+                link(e, "appealed_by", a_)
     with ui.card(f"Knowledge graph · {raw}", help="Triples subject → predicate → object for the seller's latest 12 "
                  "violations."):
-        st.graphviz_chart(dot, width="stretch", alt=f"Knowledge graph of seller {raw}: products, violations, "
-                          "investigations, enforcement and appeals.")
+        dg.show(g, f"Knowledge graph of seller {raw}: products, violations, investigations, enforcement and "
+                       "appeals.")
     with ui.card("Triples"):
         ui.table(pd.DataFrame(list(dict.fromkeys(triples)), columns=["subject", "predicate", "object"]),
                  f"Knowledge graph triples of {raw}.", "da_triples", height=280)
@@ -239,13 +235,15 @@ else:
             files["fmt"] = files["detected_format"].fillna("unknown")
             g = files.assign(entity=files["entities"].fillna("(not loaded)").str.split(",")).explode("entity")
             agg = g.groupby(["fmt", "entity"]).size().reset_index(name="n")
-            lines = [f'"fmt:{r.fmt}" -> "batch" [label="{r.n}"]; "batch" -> "tbl:{r.entity}";' for r in agg.itertuples()]
-            fmts = [f'"fmt:{x}" [label="{x} files", fillcolor="#f1f1ef", color="#9aa0ab"];' for x in agg["fmt"].unique()]
-            tbls = [f'"tbl:{x}" [label="{x}"];' for x in agg["entity"].unique()]
-            dot = ("digraph G { rankdir=LR; bgcolor=\"transparent\"; " + ENTITY + EDGE + " ".join(fmts + tbls) +
-                   f' "batch" [label="{batch}", fillcolor="#3e63dd", fontcolor=white]; ' + " ".join(dict.fromkeys(lines)) + " }")
-            st.graphviz_chart(dot, width="stretch", alt=f"Lineage from raw file formats through ETL batch {batch} to "
-                              "governance tables.")
+            g = dg.Graph()
+            g.node("batch", str(batch), "batch")
+            for fmt_, n in agg.groupby("fmt")["n"].sum().items():
+                g.node(f"fmt:{fmt_}", f"{fmt_} files", "file")
+                g.edge(f"fmt:{fmt_}", "batch", str(n))
+            for ent in agg["entity"].unique():
+                g.node(f"tbl:{ent}", str(ent))
+                g.edge("batch", f"tbl:{ent}")
+            dg.show(g, f"Lineage from raw file formats through ETL batch {batch} to governance tables.")
             ui.table(files.drop(columns=["fmt"]), "ETL file log of the current batch.", "md_files", height=260, config={
                 "etl_batch_id": None, "file": "File", "detected_format": "Format", "condition": "Condition",
                 "role": "Role", "handler": "Handler", "entities": "Tables", "status": "Status",

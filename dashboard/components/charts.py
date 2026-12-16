@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -123,14 +124,18 @@ def lines(df: pd.DataFrame, x: str, series: Iterable[tuple[str, str, str]], *, p
 
 
 def heatmap(pivot: pd.DataFrame, *, scale=tk.SEQ, fmt: str = ",", height: int | None = None,
-            hover: str = "%{y} · %{x}: %{z:,}", xlabels: Sequence[str] | None = None) -> go.Figure:
+            hover: str = "%{y} · %{x}: %{z:,}", xlabels: Sequence[str] | None = None, log: bool = False) -> go.Figure:
     """Heatmap of a pivot. xlabels replaces the column labels on the axis (e.g. country codes); hover can show the
-    full column name as %{customdata}."""
+    full column name as %{customdata}. log=True colours by log(1 + value), so one very large cell does not leave the
+    rest of the grid near-blank; cell text and hover still show the real values."""
     z = pivot.values
     text = [[("" if pd.isna(v) else format(v, fmt)) for v in row] for row in z]
     full = [label(c) for c in pivot.columns]
     xs = list(xlabels) if xlabels is not None else full
     custom = [full for _ in range(len(pivot.index))]
+    if log:
+        z = np.log1p(pivot.astype(float).clip(lower=0).values)
+        hover = hover.replace("%{z:,}", "%{text}")
     fig = go.Figure(go.Heatmap(z=z, x=xs, y=[label(i) for i in pivot.index], customdata=custom,
                                colorscale=scale, showscale=False, text=text, texttemplate="%{text}", textfont_size=11,
                                hovertemplate=hover + "<extra></extra>", xgap=2, ygap=2))

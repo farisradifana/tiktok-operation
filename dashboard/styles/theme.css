@@ -234,3 +234,27 @@ button[kind="primary"]:hover { filter: brightness(.92); }
   [class*="st-key-tt_alert_"] > [data-testid="stElementContainer"]:has([data-testid="stPageLink"]) {
     flex: 1 1 100% !important; padding-left: 104px; }
 }
+
+/* Layered diagrams (knowledge graph, lineage; dashboard/components/diagram.py): same look as the HTML dashboard. */
+.tt-graph { overflow-x: auto; }
+.tt-graph svg { display: block; margin: 0 auto; max-width: none; }
+.tt-graph text { font: 11px -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--tt-ink); }
+.tt-graph .elabel { font-size: 10px; fill: var(--tt-muted); }
+.tt-graph path { fill: none; stroke: var(--tt-muted); stroke-width: 1.2; opacity: .8; }
+.tt-graph path.dash { stroke-dasharray: 5 4; }
+.tt-graph path.tt-head { fill: var(--tt-muted); stroke: none; opacity: 1; }
+
+/* Form fields (select, multiselect, text, number, date, time, text area): no coloured focus ring or border, on the
+   owner's request. The field's box turns from the hairline to the muted grey, so keyboard focus stays visible without
+   colour. The chat box is the one exception: its outer box turns cyan, the field inside gets no ring of its own. */
+:is([data-testid="stSelectbox"], [data-testid="stMultiSelect"], [data-testid="stTextInput"], [data-testid="stNumberInput"],
+    [data-testid="stDateInput"], [data-testid="stTimeInput"], [data-testid="stTextArea"], [data-testid="stChatInput"])
+  :is(input, textarea):focus-visible {
+  outline: none !important; box-shadow: none !important;
+}
+:is([data-testid="stSelectbox"], [data-testid="stMultiSelect"], [data-testid="stTextInput"], [data-testid="stNumberInput"],
+    [data-testid="stDateInput"], [data-testid="stTimeInput"], [data-testid="stTextArea"]) div:focus-within:has(> * input, > * textarea, > input, > textarea) {
+  border-color: var(--tt-muted) !important; box-shadow: none !important;
+}
+[data-testid="stChatInput"] div:focus-within:has(> textarea, > * textarea) { border-color: transparent !important; box-shadow: none !important; }
+[data-testid="stChatInput"][data-testid]:focus-within > div:has(textarea, textarea) { border-color: var(--tt-cyan) !important; box-shadow: none !important; }
