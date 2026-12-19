@@ -70,6 +70,57 @@ const CONTAINER_VERSION_KEY = "containerVersion"; // Worker version that started
 const TELEGRAM_SEEN_KEY = "telegramSeen"; // update_ids already forwarded to n8n, newest last
 const TELEGRAM_SEEN_MAX = 500;
 const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit cold start is usually 5-20 s.
+/**
+ * Chats the bot answers and its username: must equal the Telegram Trigger's `chatIds` and the `allowed` node's
+ * mention check in the workflow (tests/test_hosting.py compares them). Used only to show "typing…" at once.
+ */
+const TELEGRAM_CHAT_IDS = "-1005680820104,5636273296,1147706711,1240487597";
+const TELEGRAM_BOT_USERNAME = "radifan_assistant_bot";
+const TELEGRAM_ALLOWED = new Set(TELEGRAM_CHAT_IDS.split(","));
+const TELEGRAM_MENTION = new RegExp(`(^|[^A-Za-z0-9_])@${TELEGRAM_BOT_USERNAME}(?![A-Za-z0-9_])`, "i");
+
+interface TelegramMessage {
+  text?: unknown;
+  chat?: { id?: unknown; type?: unknown };
+  from?: { id?: unknown };
+  reply_to_message?: { from?: { username?: unknown } };
+}
+
+/**
+ * The chat to show "typing…" in, when n8n will answer this update: the same rules as the workflow's Telegram Trigger
+ * (`message` updates from the allowed chats) and its `allowed` node (text of 1-4096 characters; in a private chat sent
+ * by its owner; in a group, the bot is mentioned or replied to). Anything else gets no chat action.
+ */
+function typingChatId(update: { message?: TelegramMessage }): number | undefined {
+  const m = update.message;
+  const chatId = m?.chat?.id;
+  if (typeof chatId !== "number" || !TELEGRAM_ALLOWED.has(String(chatId))) return undefined;
+  if (typeof m!.text !== "string" || m!.text.length === 0 || m!.text.length > 4096) return undefined;
+  const type = m!.chat!.type;
+  if (type === "private") return m!.from?.id === chatId ? chatId : undefined;
+  if (type !== "group" && type !== "supergroup") return undefined;
+  const repliedTo = m!.reply_to_message?.from?.username;
+  const addressed =
+    TELEGRAM_MENTION.test(m!.text) ||
+    (typeof repliedTo === "string" && repliedTo.toLowerCase() === TELEGRAM_BOT_USERNAME);
+  return addressed ? chatId : undefined;
+}
+
+/** Show "typing…" while n8n works. Best effort: a failure is logged without the URL, which holds the token. */
+async function sendTyping(token: string, chatId: number): Promise<void> {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendChatAction`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, action: "typing" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    await response.body?.cancel();
+    if (!response.ok) console.warn(`telegram typing failed: HTTP ${response.status}`);
+  } catch (error) {
+    console.warn(`telegram typing failed: ${error instanceof Error ? error.name : "error"}`);
+  }
+}
 
 /**
  * Live class on the `durable_object` scheduling policy, using the Durable Object Container API directly.
@@ -78,6 +129,7 @@ const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit co
  */
 export class DashboardDO extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
+  private booting: Promise<void> | undefined;
   // Telegram deliveries still being forwarded, by update_id: a redelivery of the same update waits for this one.
   private telegramInFlight = new Map<number, Promise<number>>();
 
@@ -133,14 +185,23 @@ export class DashboardDO extends DurableObject<Env> {
   private async telegram(request: Request): Promise<Response> {
     const body = await request.text();
     let updateId: number | undefined;
+    let typingChat: number | undefined;
     try {
-      const id = (JSON.parse(body) as { update_id?: unknown }).update_id;
+      const update = JSON.parse(body) as { update_id?: unknown; message?: TelegramMessage };
+      const id = update.update_id;
       if (typeof id === "number" && Number.isSafeInteger(id)) updateId = id;
+      typingChat = typingChatId(update);
     } catch {
       // not JSON: n8n rejects it
     }
     const forward = async (): Promise<number> => {
-      if (!(await this.ready())) return 503;
+      // n8n does not need Streamlit: start the container if needed and wait for n8n only.
+      try {
+        await this.boot();
+      } catch (error) {
+        console.error("container did not start for telegram", error);
+        return 503;
+      }
       const n8n = this.ctx.container!.getTcpPort(N8N_PORT);
       if (!(await waitFor(n8n, "http://container/healthz", N8N_READY_ATTEMPTS))) return 503;
       const response = await n8n.fetch(request.url.replace("https:", "http:"), {
@@ -167,10 +228,13 @@ export class DashboardDO extends DurableObject<Env> {
       console.log("telegram redelivery joined the delivery in flight");
       return reply(await running);
     }
+    // First delivery of an update n8n will answer: show "typing…" now, in parallel with the forward.
+    const token = this.env.TELEGRAM_BOT_TOKEN;
+    const typing = token && typingChat !== undefined ? sendTyping(token, typingChat) : Promise.resolve();
     const attempt = forward();
     this.telegramInFlight.set(updateId, attempt);
     try {
-      const status = await attempt;
+      const [, status] = await Promise.all([typing, attempt]);
       if (status < 300) {
         const latest = (await this.ctx.storage.get<number[]>(TELEGRAM_SEEN_KEY)) ?? [];
         await this.ctx.storage.put(TELEGRAM_SEEN_KEY, [...latest, updateId].slice(-TELEGRAM_SEEN_MAX));
@@ -182,6 +246,21 @@ export class DashboardDO extends DurableObject<Env> {
   }
 
   private async startAndWaitForPort(): Promise<void> {
+    await this.boot();
+    if (!(await waitFor(this.ctx.container!.getTcpPort(PORT), "http://container/_stcore/health", READY_ATTEMPTS))) {
+      throw new Error(`Container did not become ready on port ${PORT}`);
+    }
+  }
+
+  /** Start the container if needed, without waiting for any port. Dashboard and Telegram requests share one attempt. */
+  private boot(): Promise<void> {
+    this.booting ??= this.startContainer().finally(() => {
+      this.booting = undefined;
+    });
+    return this.booting;
+  }
+
+  private async startContainer(): Promise<void> {
     const container = this.ctx.container;
     if (!container) throw new Error("No container is configured for this Durable Object");
     // A durable_object container keeps running across deploys. Restart it once per Worker version, so a deploy
@@ -204,10 +283,6 @@ export class DashboardDO extends DurableObject<Env> {
       if (version) await this.ctx.storage.put(CONTAINER_VERSION_KEY, version);
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-
-    if (!(await waitFor(container.getTcpPort(PORT), "http://container/_stcore/health", READY_ATTEMPTS))) {
-      throw new Error(`Container did not become ready on port ${PORT}`);
-    }
   }
 }
 

@@ -142,3 +142,24 @@ def test_telegram_status_reports_webhook_without_token(monkeypatch):
     monkeypatch.setattr(boot.urllib.request, "urlopen", broken)
     line = boot.telegram_status(token, origin)
     assert line.startswith("telegram check failed") and token not in line
+
+
+def test_worker_typing_rules_match_the_telegram_workflow():
+    """The Worker shows "typing…" only where n8n answers: its chat list and bot username equal the workflow's."""
+    import re
+
+    worker = (Path(__file__).resolve().parents[1] / "cloudflare" / "src" / "index.ts").read_text(encoding="utf-8")
+    wf = json.loads((Path(__file__).resolve().parents[1] / "n8n" / "tiktok-governance-intelligence.workflow.json")
+                    .read_text(encoding="utf-8"))
+    nodes = {n["name"]: n for n in wf["nodes"]}
+    chat_ids = re.search(r'const TELEGRAM_CHAT_IDS = "([^"]+)";', worker).group(1)
+    username = re.search(r'const TELEGRAM_BOT_USERNAME = "([^"]+)";', worker).group(1)
+    assert chat_ids == nodes["Telegram Trigger"]["parameters"]["additionalFields"]["chatIds"]
+    assert nodes["Telegram Trigger"]["parameters"]["updates"] == ["message"]
+    addressed = next(c["leftValue"] for c in nodes["allowed"]["parameters"]["conditions"]["conditions"]
+                     if c["id"] == "c-addressed")
+    assert f"@{username}(?![A-Za-z0-9_])" in addressed and f"=== '{username}'" in addressed
+    # The token is only ever sent to Telegram, never logged.
+    assert "console" not in worker.split("async function sendTyping", 1)[1].split("\n}\n", 1)[0].replace(
+        "console.warn(`telegram typing failed: HTTP ${response.status}`)", "").replace(
+        'console.warn(`telegram typing failed: ${error instanceof Error ? error.name : "error"}`)', "")
