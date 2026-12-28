@@ -17,16 +17,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / "n8n" / "tiktok-governance-intelligence.workflow.json"
 GEMINI_HOST = "https://generativelanguage.googleapis.com"
 CLI_TIMEOUT_S = 180
-TELEGRAM_CHECK_DELAY_S = 90
-TELEGRAM_WEBHOOK_ID = "62b953ec-e867-436b-a010-ea0a0aa40127"
 
 # credential id -> (name, type, builder of its data from the environment)
 GEMINI = {
@@ -35,9 +31,8 @@ GEMINI = {
     "J3znJPn3Krzbf6B7": ("Gemini 3", "GEMINI_API_KEY_3"),
     "tSxc3gnZN0gBOcVj": ("Gemini 4", "GEMINI_API_KEY_4"),
     "7hF2PAEqAZsGYE3E": ("Gemini 5", "GEMINI_API_KEY_5"),
-    "r7vX8Pw2oUJ37cyn": ("Gemini Telegram", "GEMINI_API_KEY_TELEGRAM"),
 }
-REQUIRED = ("N8N_ENCRYPTION_KEY", "GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY", "TELEGRAM_BOT_TOKEN")
+REQUIRED = ("N8N_ENCRYPTION_KEY", "GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY")
 # Passed to n8n as they are, when set. Everything else is withheld.
 PASS_THROUGH = ("PATH", "HOME", "LANG", "TZ", "N8N_ENCRYPTION_KEY")
 
@@ -56,8 +51,6 @@ def credentials(env: dict[str, str]) -> list[dict]:
          "data": {"name": "X-API-Key", "value": env["GOV_API_KEY"]}},
         {"id": "CQ972FfLgJp8liNl", "name": "Governance Webhook Key", "type": "httpHeaderAuth",
          "data": {"name": "X-Webhook-Key", "value": env["GOV_WEBHOOK_KEY"]}},
-        {"id": "ALU4gDkPNKzdNAK5", "name": "Telegram", "type": "telegramApi",
-         "data": {"accessToken": env["TELEGRAM_BOT_TOKEN"], "baseUrl": "https://api.telegram.org"}},
     ]
     return creds
 
@@ -67,10 +60,8 @@ def n8n_env(env: dict[str, str], user_folder: str) -> dict[str, str]:
     out.update({
         "N8N_USER_FOLDER": user_folder,
         "N8N_PORT": "5678",
-        "N8N_LISTEN_ADDRESS": "0.0.0.0",  # reachable by the Worker's Durable Object; it forwards only the Telegram path
+        "N8N_LISTEN_ADDRESS": "127.0.0.1",  # only the dashboard in this container calls n8n
         "N8N_PROTOCOL": "http",
-        "WEBHOOK_URL": env.get("PUBLIC_ORIGIN", "https://tiktok-operation.farisradifana.my.id").rstrip("/") + "/",
-        "N8N_PROXY_HOPS": "1",
         "GENERIC_TIMEZONE": env.get("TZ", "Asia/Jakarta"),
         "N8N_DIAGNOSTICS_ENABLED": "false",
         "N8N_VERSION_NOTIFICATIONS_ENABLED": "false",
@@ -93,35 +84,6 @@ def run(n8n: str, args: list[str], env: dict[str, str]) -> None:
         tail = " | ".join(line for line in r.stdout.strip().splitlines()[-3:] if "key" not in line.lower())
         raise SystemExit(f"`n8n {args[0]}` failed with exit code {r.returncode}: {tail[:400]}")
     log(f"`n8n {args[0]}` ok")
-
-
-def telegram_status(token: str, origin: str) -> str:
-    """One line on the bot's webhook as Telegram sees it. Never contains the token."""
-    def call(method: str) -> dict:
-        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/{method}", timeout=15) as r:
-            return json.loads(r.read().decode("utf-8"))
-    try:
-        me = call("getMe")
-        info = call("getWebhookInfo").get("result") or {}
-    except Exception as exc:  # report the type and HTTP status only; the URL holds the token
-        return f"telegram check failed: {type(exc).__name__} {getattr(exc, 'code', '')}".strip()
-    expected = f"{origin.rstrip('/')}/webhook/{TELEGRAM_WEBHOOK_ID}/webhook"
-    url = info.get("url") or ""
-    where = "points here" if url == expected else ("not set" if not url else "points elsewhere")
-    return (f"telegram bot ok={me.get('ok')}; webhook {where}; pending={info.get('pending_update_count')}; "
-            f"last_error={info.get('last_error_message') or 'none'}")
-
-
-def check_telegram_later(env: dict[str, str]) -> None:
-    """Fork a child that logs the bot's webhook status once n8n has had time to register it."""
-    if os.fork() != 0:
-        return
-    try:
-        time.sleep(TELEGRAM_CHECK_DELAY_S)
-        log(telegram_status(env["TELEGRAM_BOT_TOKEN"],
-                            env.get("PUBLIC_ORIGIN", "https://tiktok-operation.farisradifana.my.id")))
-    finally:
-        os._exit(0)
 
 
 def main() -> None:
@@ -148,7 +110,6 @@ def main() -> None:
     run(n8n, ["import:workflow", f"--input={WORKFLOW}"], child_env)
     run(n8n, ["publish:workflow", f"--id={workflow_id}"], child_env)
     log("starting n8n on port 5678")
-    check_telegram_later(env)
     os.execve(n8n, [n8n, "start"], child_env)
 
 

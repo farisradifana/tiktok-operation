@@ -93,7 +93,7 @@ Details: [docs/RISK_ML.md](docs/RISK_ML.md), [docs/MODEL_CARD.md](docs/MODEL_CAR
   operations metrics and reports. They cannot run their own SQL.
 - Each run is logged with tools used, evidence, confidence and recommendation. Any enforcement recommendation opens a
   human review; the API, not the model, decides that.
-- Ask the agents from the dashboard's **Ask the agents** page (or the n8n chat, webhook or Telegram). The page posts
+- Ask the agents from the dashboard's **Ask the agents** page (or the webhook). The page posts
   the question to the workflow's webhook with a key kept on the server, then shows the answer, the agent, the tools and
   evidence it used, and a link to the pending review when it recommends enforcement.
 - Reviewers decide on the dashboard's **Human review** page: approve, reject or modify. Each decision is recorded

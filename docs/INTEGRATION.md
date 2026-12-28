@@ -6,7 +6,7 @@ Fictional simulation: synthetic data and fictional policies. Nothing here descri
 
 ```
 Reviewer (browser)                    n8n (127.0.0.1:5678, published duplicate workflow)
-   |                                     |  Chat Trigger / Webhook (X-Webhook-Key) / Telegram
+   |                                     |  Chat Trigger / Webhook (X-Webhook-Key)
    v                                     v
 Dashboard (Streamlit, 127.0.0.1:8501)   Router + 5 agents (risk, policy, investigation, RCA, reporting)
    |  reads: gov_reader (read-only)      |  tools: HTTP GET with agent key (X-API-Key)
@@ -105,20 +105,3 @@ review page, then run `.\scripts\integration.cmd` again.
   reviewer key on this machine can decide.
 - The evidence check confirms cited IDs exist; it does not prove the AI's statement about them is correct. That
   remains the reviewer's job.
-
-## Telegram assistant asks the governance agents (2026-12-13)
-
-- The Telegram assistant (`AI Agent` of the duplicate) has a second tool, `Governance Agents`
-  (`httpRequestTool`). It POSTs `{chatInput, sessionId: "tg-<chat id>"}` to the workflow's own
-  Governance Webhook (`http://127.0.0.1:5678/webhook/governance-chat`) with the `Governance Webhook Key`
-  credential. So every Telegram governance question goes through the intent router, the audit log and
-  the human-review rules. Audit rows show channel `webhook` and a session ID that starts with `tg-`.
-- The assistant's rules name the tool, limit it to questions about the fictional simulation, and say to
-  keep the review number and the statement that no enforcement action has been taken.
-- Built by `Builder.telegram_tool()` in `src/n8n_build/build.py`, tested in `tests/test_workflow.py`.
-  It was applied to the live workflow and published on 2026-12-13 (backup of the version before it in
-  the session scratchpad). The committed export was not rebuilt.
-- Needs the Governance API running (`.\scripts\api.cmd`).
-- Known limit: the original `allowed` node lets any Telegram user who opens a private chat with the bot
-  through, so any such user can ask the governance agents (synthetic data, read-only tools, pending
-  reviews only).

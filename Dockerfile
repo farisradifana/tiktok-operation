@@ -1,5 +1,5 @@
 # Hosted image: Streamlit dashboard (public, port 8501) + Governance API (loopback only, port 8800)
-# + n8n with the governance workflow (port 5678; the Worker forwards only the Telegram webhook path to it).
+# + n8n with the governance workflow (loopback only, port 5678).
 # Built by wrangler in GitHub Actions and run on Cloudflare Containers (see cloudflare/ and docs/DEPLOY.md).
 # No secrets are baked in: database URLs and API keys arrive at runtime from Worker secrets.
 # n8n is installed with Node 22 in its own stage, then copied (with the node binary) into the Python image.

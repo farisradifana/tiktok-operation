@@ -71,7 +71,7 @@ def test_visitor_key_hashes_ip():
 
 
 ENV = {"N8N_ENCRYPTION_KEY": "enc", "GEMINI_API_KEY": "g-all", "GEMINI_API_KEY_3": "g-3", "GOV_API_KEY": "api",
-       "GOV_WEBHOOK_KEY": "hook", "TELEGRAM_BOT_TOKEN": "1:tg", "SUPABASE_DB_AGENT_URL": "postgres://secret",
+       "GOV_WEBHOOK_KEY": "hook", "SUPABASE_DB_AGENT_URL": "postgres://secret",
        "GOV_REVIEWER_KEY": "reviewer", "PATH": "/usr/bin"}
 
 
@@ -91,11 +91,10 @@ def test_bootstrap_credentials_match_workflow():
 
 def test_bootstrap_withholds_unneeded_secrets():
     env = boot.n8n_env(ENV, "/tmp/n8n-x")
-    for name in ("SUPABASE_DB_AGENT_URL", "GOV_REVIEWER_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY", "TELEGRAM_BOT_TOKEN",
-                 "GEMINI_API_KEY"):
+    for name in ("SUPABASE_DB_AGENT_URL", "GOV_REVIEWER_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY", "GEMINI_API_KEY"):
         assert name not in env
     assert env["N8N_ENCRYPTION_KEY"] == "enc" and env["N8N_BLOCK_ENV_ACCESS_IN_NODE"] == "true"
-    assert env["WEBHOOK_URL"] == "https://tiktok-operation.farisradifana.my.id/"
+    assert env["N8N_LISTEN_ADDRESS"] == "127.0.0.1" and "WEBHOOK_URL" not in env  # nothing public reaches n8n
 
 
 def test_bootstrap_skips_when_secrets_missing(monkeypatch, capsys):
@@ -103,63 +102,12 @@ def test_bootstrap_skips_when_secrets_missing(monkeypatch, capsys):
         monkeypatch.delenv(v, raising=False)
     boot.main()
     out = capsys.readouterr().out
-    assert "missing: N8N_ENCRYPTION_KEY" in out and "TELEGRAM_BOT_TOKEN" in out
+    assert "missing: N8N_ENCRYPTION_KEY" in out and "GOV_WEBHOOK_KEY" in out
 
 
-class _Resp:
-    def __init__(self, body: dict):
-        self._body = json.dumps(body).encode("utf-8")
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def read(self):
-        return self._body
-
-
-def test_telegram_status_reports_webhook_without_token(monkeypatch):
-    token = "123456:SECRET-TOKEN"
-    origin = "https://example.test"
-    url = f"{origin}/webhook/{boot.TELEGRAM_WEBHOOK_ID}/webhook"
-
-    def fake(req_url, timeout):
-        if req_url.endswith("getMe"):
-            return _Resp({"ok": True})
-        return _Resp({"ok": True, "result": {"url": url, "pending_update_count": 2,
-                                             "last_error_message": "Wrong response from the webhook: 503"}})
-
-    monkeypatch.setattr(boot.urllib.request, "urlopen", fake)
-    line = boot.telegram_status(token, origin)
-    assert "points here" in line and "pending=2" in line and "503" in line
-    assert token not in line
-
-    def broken(req_url, timeout):
-        raise OSError(f"cannot reach {req_url}")
-
-    monkeypatch.setattr(boot.urllib.request, "urlopen", broken)
-    line = boot.telegram_status(token, origin)
-    assert line.startswith("telegram check failed") and token not in line
-
-
-def test_worker_typing_rules_match_the_telegram_workflow():
-    """The Worker shows "typing…" only where n8n answers: its chat list and bot username equal the workflow's."""
-    import re
-
-    worker = (Path(__file__).resolve().parents[1] / "cloudflare" / "src" / "index.ts").read_text(encoding="utf-8")
-    wf = json.loads((Path(__file__).resolve().parents[1] / "n8n" / "tiktok-governance-intelligence.workflow.json")
-                    .read_text(encoding="utf-8"))
-    nodes = {n["name"]: n for n in wf["nodes"]}
-    chat_ids = re.search(r'const TELEGRAM_CHAT_IDS = "([^"]+)";', worker).group(1)
-    username = re.search(r'const TELEGRAM_BOT_USERNAME = "([^"]+)";', worker).group(1)
-    assert chat_ids == nodes["Telegram Trigger"]["parameters"]["additionalFields"]["chatIds"]
-    assert nodes["Telegram Trigger"]["parameters"]["updates"] == ["message"]
-    addressed = next(c["leftValue"] for c in nodes["allowed"]["parameters"]["conditions"]["conditions"]
-                     if c["id"] == "c-addressed")
-    assert f"@{username}(?![A-Za-z0-9_])" in addressed and f"=== '{username}'" in addressed
-    # The token is only ever sent to Telegram, never logged.
-    assert "console" not in worker.split("async function sendTyping", 1)[1].split("\n}\n", 1)[0].replace(
-        "console.warn(`telegram typing failed: HTTP ${response.status}`)", "").replace(
-        'console.warn(`telegram typing failed: ${error instanceof Error ? error.name : "error"}`)', "")
+def test_no_telegram_bot_in_the_hosted_setup():
+    """The bot moved to another project (2026-12-29): no code here holds its token or forwards its webhook."""
+    root = Path(__file__).resolve().parents[1]
+    for rel in ("cloudflare/src/index.ts", "cloudflare/wrangler.jsonc", "deploy/n8n_bootstrap.py", "deploy/start.sh",
+                "Dockerfile"):
+        assert "telegram" not in (root / rel).read_text(encoding="utf-8").lower(), rel

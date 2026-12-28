@@ -13,7 +13,7 @@ Last update: 2026-12-14
 | 7 Dashboard | Done | `docs/DASHBOARD.md`. Streamlit + Plotly, 9 pages (Ask the agents and Human review added in Phase 8) incl. Data Architecture (6 layers), read-only `gov_reader`, fixed parameterized SQL, semantic layer from allow-listed fragments. Agent-API run of every page, live known-totals tests. |
 | 8 Integration | Done | `docs/INTEGRATION.md`. Ask the agents page (chat via the n8n webhook, key server-side; needs `GOV_WEBHOOK_KEY` in `.env`), Human review page (decisions via the Governance API, reviewer key server-side), `.\scripts\integration.cmd` (18 read-only checks: audit/review consistency, evidence-ID grounding, API key rules). 18/18 pass after the first live runs (2026-12-13) |
 | 9 Final validation + docs | Done | `README.md`, `docs/ARCHITECTURE.md`, `docs/BUSINESS_IMPACT.md`; 14 screenshots in `portfolio\` (`scripts\capture_portfolio.py`). Full suite 230 tests: 229 pass, 1 fails by design (owner's n8n export) |
-| Hosting | Set up 2026-12-14 | Dashboard + Governance API on Cloudflare Containers, deployed by GitHub Actions; `docs/DEPLOY.md`. 2026-12-14: moved to the `durable_object` scheduling policy; n8n (Ask the agents with question limits, and the Telegram bot) runs in the container |
+| Hosting | Set up 2026-12-14 | Dashboard + Governance API on Cloudflare Containers, deployed by GitHub Actions; `docs/DEPLOY.md`. 2026-12-14: moved to the `durable_object` scheduling policy; n8n (Ask the agents with question limits) runs in the container |
 
 ## Commands (PowerShell or cmd, from the project root)
 
@@ -38,7 +38,7 @@ Last update: 2026-12-14
 
 - Raw source files live in `raw-data\` (flat), replacing `data/inbox/` from the brief.
 - All database objects go in schema `governance`; `public` stays untouched.
-- n8n: the original `F:\Orca\Content Planner\infra\n8n\assistant-chat.workflow.json` is never edited. The duplicate gets its own Chat Trigger, because a shared Telegram bot would take over the original's webhook.
+- n8n: the original `F:\Orca\Content Planner\infra\n8n\assistant-chat.workflow.json` is never edited.
 - ML ground truth comes from hidden archetypes (`ml_holdout_*` files), not from rule scores.
 - Generator fix (Phase 3): epoch dates were written as `1` because of a datetime unit bug in `noise.py`; fixed, test added, raw-data regenerated.
 - ETL rebuilds its own `data\` subfolders on each run; `raw-data\` is never modified.
@@ -51,10 +51,10 @@ Last update: 2026-12-14
 - ML features exclude `seller_status`, the watchlist and seller notes: in the simulation they are derived from the hidden label.
 - Agents reach the database only through the Governance API (fixed parameterized queries) as role `gov_agent`; n8n holds only the API key. The server, not the model, decides when a recommendation needs human review.
 - Policy retrieval uses Postgres full-text search, not vectors, to avoid new infrastructure and embedding cost. pgvector stays an option.
-- The duplicated workflow's Telegram Trigger is disabled; the duplicate uses its own Chat Trigger and an authenticated Webhook.
+- The Telegram bot moved to another project (owner decision, 2026-12-29). The governance workflow, the Worker and the container hold nothing for it; the workflow's only entry point is its authenticated Webhook. This replaces the older Telegram notes below.
 - `risk_scores` holds the latest snapshot only. `ml_predictions` and `model_registry` keep every published model version.
 
-- n8n duplicate (2026-12-13): the committed file is the live n8n workflow `6YbXZldk30fue6rx` (80 nodes, saved 2026-12-13 14:43 UTC), pulled from the n8n server, with the `Governance Agents` tool and without the removed `Governance Chat Trigger`. The owner decided the export is the source of truth, not a fresh build: `tests/test_workflow.py` checks its invariants on that file (original nodes, types and wiring kept, read-only GET tools, audited webhook with header auth, credentials by reference, no literal secrets) and the build-equality test was removed. The workflow is active (published) and its Telegram Trigger is enabled.
+- n8n duplicate (2026-12-13): the committed file is the live n8n workflow `6YbXZldk30fue6rx` (80 nodes, saved 2026-12-13 14:43 UTC), pulled from the n8n server, with the `Governance Agents` tool and without the removed `Governance Chat Trigger`. The owner decided the export is the source of truth, not a fresh build: `tests/test_workflow.py` checks its invariants on that file (original nodes, types and wiring kept, read-only GET tools, audited webhook with header auth, credentials by reference, no literal secrets) and the build-equality test was removed. Update 2026-12-29: the 32 Telegram nodes were taken out of the committed file, which now has the 48 governance nodes and a fresh `versionId`; the copy in the owner's local n8n (unpublished) still has all 80 until it is re-imported.
 
 ## Phase 7 requirements added by the owner (2026-12-13)
 
@@ -72,7 +72,6 @@ Dashboard gets a **Data Architecture** page that explains the six layers, each s
 - Phase 4: set the `gov_reader` password and `SUPABASE_DB_READONLY_URL` (`docs/DATABASE.md`).
 - Phase 6: keys, `gov_agent` password, `SUPABASE_DB_AGENT_URL` and the n8n credentials `Governance API` and
   `Governance Webhook Key` are set (owner, 2026-12-13). The owner imported and published the duplicate (2026-12-13). `GOV_WEBHOOK_KEY` added and two live questions answered from the Ask the agents page (2026-12-13). Live fixes made by the owner in n8n: webhook node on `Governance Webhook Key`, all 20 API nodes on `Governance API`, and `$(...).item` replaced by `$(...).first()` in the 5 agent memory keys and in gov-audit-payload, gov-audit-error and gov-reply (the builder `src/n8n_build/build.py` has the same fix). Still open: decide review #14 on the Human review page.
-  Use a separate Telegram bot before enabling Telegram in the duplicate.
 - Hosting (2026-12-14): the owner unpublished the local n8n workflow so the hosted n8n owns the Telegram webhook.
   All secrets are set. Verified live on 2026-12-14: Ask the agents answers (with audit and review queueing) and the
   Telegram bot replies. The legacy Container application and the `Dashboard` class were deleted with the owner's
