@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 import pytest
+import yaml
 
 from dashboard.queries import ask_limits as al
 from dashboard.queries.db import DataUnavailable
@@ -129,3 +131,18 @@ def test_nothing_of_the_cloudflare_container_setup_is_left():
     root = Path(__file__).resolve().parents[1]
     assert not (root / "cloudflare" / "wrangler.jsonc").exists()
     assert not (root / ".github" / "workflows" / "deploy.yml").exists()
+
+
+def test_image_workflow_is_least_privilege_and_never_runs_for_pull_requests():
+    root = Path(__file__).resolve().parents[1]
+    wf = yaml.safe_load((root / ".github" / "workflows" / "image.yml").read_text(encoding="utf-8"))
+    triggers = wf[True]  # YAML 1.1 reads the key "on" as true
+    assert set(triggers) == {"push", "workflow_dispatch"} and triggers["push"]["branches"] == ["main"]
+    job = wf["jobs"]["build"]
+    assert wf["permissions"] == {} and job["permissions"] == {"contents": "read", "packages": "write"}
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    assert all(re.fullmatch(r"[\w-]+/[\w-]+@[0-9a-f]{40}", step["uses"]) for step in job["steps"])
+    build = job["steps"][-1]["with"]
+    image = "ghcr.io/farisradifana/tiktok-operation"
+    assert build["tags"].splitlines() == [image + ":${{ github.sha }}", image + ":latest"]
+    assert build["platforms"] == "linux/amd64"
