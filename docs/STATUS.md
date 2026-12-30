@@ -13,7 +13,7 @@ Last update: 2026-12-14
 | 7 Dashboard | Done | `docs/DASHBOARD.md`. Streamlit + Plotly, 9 pages (Ask the agents and Human review added in Phase 8) incl. Data Architecture (6 layers), read-only `gov_reader`, fixed parameterized SQL, semantic layer from allow-listed fragments. Agent-API run of every page, live known-totals tests. |
 | 8 Integration | Done | `docs/INTEGRATION.md`. Ask the agents page (chat via the n8n webhook, key server-side; needs `GOV_WEBHOOK_KEY` in `.env`), Human review page (decisions via the Governance API, reviewer key server-side), `.\scripts\integration.cmd` (18 read-only checks: audit/review consistency, evidence-ID grounding, API key rules). 18/18 pass after the first live runs (2026-12-13) |
 | 9 Final validation + docs | Done | `README.md`, `docs/ARCHITECTURE.md`, `docs/BUSINESS_IMPACT.md`; 14 screenshots in `portfolio\` (`scripts\capture_portfolio.py`). Full suite 230 tests: 229 pass, 1 fails by design (owner's n8n export) |
-| Hosting | Set up 2026-12-14 | Dashboard + Governance API on Cloudflare Containers, deployed by GitHub Actions; `docs/DEPLOY.md`. 2026-12-14: moved to the `durable_object` scheduling policy; n8n (Ask the agents with question limits) runs in the container. 2026-12-30: the container stops at an estimated $2 in any 31 days, and after 5 minutes without use (1/2 vCPU, 2 GiB, 4 GB; only opening a page starts it) |
+| Hosting | Moved 2026-12-31 | Dashboard + Governance API + n8n on the owner's VPS, managed in Coolify, always on; `docs/DEPLOY.md`. Before that it ran on Cloudflare Containers (2026-12-14 to 2026-12-31), which is removed. |
 
 ## Commands (PowerShell or cmd, from the project root)
 
@@ -51,7 +51,7 @@ Last update: 2026-12-14
 - ML features exclude `seller_status`, the watchlist and seller notes: in the simulation they are derived from the hidden label.
 - Agents reach the database only through the Governance API (fixed parameterized queries) as role `gov_agent`; n8n holds only the API key. The server, not the model, decides when a recommendation needs human review.
 - Policy retrieval uses Postgres full-text search, not vectors, to avoid new infrastructure and embedding cost. pgvector stays an option.
-- The Telegram bot moved to another project (owner decision, 2026-12-29). The governance workflow, the Worker and the container hold nothing for it; the workflow's only entry point is its authenticated Webhook. This replaces the older Telegram notes below.
+- The Telegram bot moved to another project (owner decision, 2026-12-29). The governance workflow and the hosted site hold nothing for it; the workflow's only entry point is its authenticated Webhook. This replaces the older Telegram notes below.
 - `risk_scores` holds the latest snapshot only. `ml_predictions` and `model_registry` keep every published model version.
 
 - n8n duplicate (2026-12-13): the committed file is the live n8n workflow `6YbXZldk30fue6rx` (80 nodes, saved 2026-12-13 14:43 UTC), pulled from the n8n server, with the `Governance Agents` tool and without the removed `Governance Chat Trigger`. The owner decided the export is the source of truth, not a fresh build: `tests/test_workflow.py` checks its invariants on that file (original nodes, types and wiring kept, read-only GET tools, audited webhook with header auth, credentials by reference, no literal secrets) and the build-equality test was removed. Update 2026-12-29: the 32 Telegram nodes were taken out of the committed file, which now has the 48 governance nodes and a fresh `versionId`; the copy in the owner's local n8n (unpublished) still has all 80 until it is re-imported.
@@ -72,10 +72,7 @@ Dashboard gets a **Data Architecture** page that explains the six layers, each s
 - Phase 4: set the `gov_reader` password and `SUPABASE_DB_READONLY_URL` (`docs/DATABASE.md`).
 - Phase 6: keys, `gov_agent` password, `SUPABASE_DB_AGENT_URL` and the n8n credentials `Governance API` and
   `Governance Webhook Key` are set (owner, 2026-12-13). The owner imported and published the duplicate (2026-12-13). `GOV_WEBHOOK_KEY` added and two live questions answered from the Ask the agents page (2026-12-13). Live fixes made by the owner in n8n: webhook node on `Governance Webhook Key`, all 20 API nodes on `Governance API`, and `$(...).item` replaced by `$(...).first()` in the 5 agent memory keys and in gov-audit-payload, gov-audit-error and gov-reply (the builder `src/n8n_build/build.py` has the same fix). Still open: decide review #14 on the Human review page.
-- Hosting (2026-12-14): the owner unpublished the local n8n workflow so the hosted n8n owns the Telegram webhook.
-  All secrets are set. Verified live on 2026-12-14: Ask the agents answers (with audit and review queueing) and the
-  Telegram bot replies. The legacy Container application and the `Dashboard` class were deleted with the owner's
-  approval (migration `v3`). Each deploy or secret change now restarts the container on the next request.
+- Hosting: none.
 
 ## Latest checks (2026-12-13)
 

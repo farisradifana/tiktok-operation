@@ -10,6 +10,7 @@ import pytest
 from dashboard.queries import ask_limits as al
 from dashboard.queries.db import DataUnavailable
 from deploy import n8n_bootstrap as boot
+from deploy import vps_env
 
 ON = al.Limits(enabled=True, per_visitor_hour=2, per_day=3)
 
@@ -108,6 +109,21 @@ def test_bootstrap_skips_when_secrets_missing(monkeypatch, capsys):
 def test_no_telegram_bot_in_the_hosted_setup():
     """The bot moved to another project (2026-12-29): no code here holds its token or forwards its webhook."""
     root = Path(__file__).resolve().parents[1]
-    for rel in ("cloudflare/src/index.ts", "cloudflare/wrangler.jsonc", "deploy/n8n_bootstrap.py", "deploy/start.sh",
-                "Dockerfile"):
+    for rel in ("deploy/n8n_bootstrap.py", "deploy/start.sh", "Dockerfile"):
         assert "telegram" not in (root / rel).read_text(encoding="utf-8").lower(), rel
+
+
+def test_vps_env_holds_what_the_server_needs_and_not_the_owner_url():
+    full = {**dict.fromkeys(vps_env.REQUIRED, "value"), "SUPABASE_DB_URL": "postgres://owner", "GOV_WEBHOOK_KEY": "local"}
+    values, missing = vps_env.build(full)
+    assert missing == [] and "SUPABASE_DB_URL" not in values
+    assert set(boot.REQUIRED) <= set(values)
+    assert values["GOV_WEBHOOK_KEY"] != "local" and len(values["N8N_ENCRYPTION_KEY"]) == 64
+    assert vps_env.build({**full, "GOV_API_KEY": " "})[1] == ["GOV_API_KEY"]
+
+
+def test_nothing_of_the_cloudflare_container_setup_is_left():
+    """The site moved to the owner's VPS (2026-12-31)."""
+    root = Path(__file__).resolve().parents[1]
+    assert not (root / "cloudflare" / "wrangler.jsonc").exists()
+    assert not (root / ".github" / "workflows" / "deploy.yml").exists()

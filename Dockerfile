@@ -1,7 +1,7 @@
 # Hosted image: Streamlit dashboard (public, port 8501) + Governance API (loopback only, port 8800)
 # + n8n with the governance workflow (loopback only, port 5678).
-# Built by wrangler in GitHub Actions and run on Cloudflare Containers (see cloudflare/ and docs/DEPLOY.md).
-# No secrets are baked in: database URLs and API keys arrive at runtime from Worker secrets.
+# Built and run on the owner's VPS by Coolify (see docs/DEPLOY.md).
+# No secrets are baked in: database URLs and API keys arrive at runtime from Coolify's environment variables.
 # n8n is installed with Node 22 in its own stage, then copied (with the node binary) into the Python image.
 FROM node:22-bookworm-slim AS n8n
 ARG N8N_VERSION=2.35.7
@@ -34,4 +34,6 @@ RUN useradd --create-home --uid 10001 app && chmod 0755 deploy/start.sh
 USER app
 
 EXPOSE 8501
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"]
 CMD ["./deploy/start.sh"]

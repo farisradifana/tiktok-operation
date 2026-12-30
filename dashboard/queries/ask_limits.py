@@ -6,7 +6,7 @@ Every answer spends the owner's Gemini quota, so the hosted dashboard limits que
 - whole site: ASK_LIMIT_PER_DAY dashboard questions in any rolling 24 hours (default 100), counted from the audit
   log (governance.ai_agent_executions, sessions started by the dashboard), so a container restart does not reset it.
 
-Limits apply only when ASK_RATE_LIMIT=1 (set by deploy/start.sh in the hosted container). A failed audit-log count
+Limits apply only when ASK_RATE_LIMIT=1 (set by deploy/start.sh on the VPS). A failed audit-log count
 refuses the question: the site cap fails closed.
 """
 from __future__ import annotations

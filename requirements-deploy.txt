@@ -1,5 +1,5 @@
-# Runtime packages for the hosted container (dashboard + Governance API). Pinned to requirements.lock.
-# The full requirements.txt adds the data generator, ETL, ML training and test tools, which the container does not run.
+# Runtime packages for the hosted image (dashboard + Governance API). Pinned to requirements.lock.
+# The full requirements.txt adds the data generator, ETL, ML training and test tools, which the VPS does not run.
 streamlit==1.68.0
 plotly==7.2.0
 pandas==2.3.3

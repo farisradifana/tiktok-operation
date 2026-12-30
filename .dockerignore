@@ -11,7 +11,7 @@ tests
 docs
 n8n/*
 !n8n/tiktok-governance-intelligence.workflow.json
-cloudflare
+video
 **/__pycache__
 .pytest_cache
 .ruff_cache

@@ -187,14 +187,14 @@ Latest results are in [docs/STATUS.md](docs/STATUS.md).
 ## Limitations
 
 - Synthetic data: patterns were designed into the generator, so model scores overstate what real data would give.
-- Runs on one machine; no hosted deployment, per-user login or load testing.
+- The public site runs on one VPS ([docs/DEPLOY.md](docs/DEPLOY.md)); no per-user login or load testing.
 - No live agent traffic has been logged yet, so automation-effectiveness metrics are defined but not measured.
 - The committed n8n workflow is an export of the live n8n workflow, which is the source of truth; the tests check its invariants, not equality with a fresh build.
 - OCR is not installed: one scanned PDF stays quarantined. No type checker configured.
 
 ## Future improvements
 
-- Hosted deployment with single sign-on and per-reviewer identity.
+- Single sign-on and per-reviewer identity.
 - pgvector retrieval next to full-text search for policy questions.
 - Scheduled retraining with drift monitoring, and calibrated probabilities.
 - Feedback loop: reviewer overrides as training signal for the agents and the model.

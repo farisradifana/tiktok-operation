@@ -247,8 +247,8 @@ def test_empty_graph():
     assert g.layout(g.Graph()) == {"width": 0, "height": 0, "nodes": [], "edges": []}
 
 
-def test_public_origin_is_allowed_behind_the_worker(env, monkeypatch):
-    """Behind the Cloudflare Worker the container sees "Host: container"; only WEB_PUBLIC_ORIGIN may POST."""
+def test_public_origin_is_allowed_behind_a_proxy(env, monkeypatch):
+    """Behind a proxy that changes the Host header, only WEB_PUBLIC_ORIGIN may POST."""
     body = {"question": "hello", "session_id": SID}
     hdr = {**H, "Host": "container", "Origin": "https://dash.example"}
     assert env.c.post("/api/ask", json=body, headers=hdr).status_code == 403

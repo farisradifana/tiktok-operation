@@ -100,7 +100,7 @@ review page, then run `.\scripts\integration.cmd` again.
 
 ## Limitations
 
-- Everything runs on one machine. There is no hosted deployment; that would need the owner's approval.
+- These checks run on the local machine. The public site runs on the owner's VPS (`docs/DEPLOY.md`).
 - The reviewer identity is a free-text name validated by pattern. There is no per-person login; whoever holds the
   reviewer key on this machine can decide.
 - The evidence check confirms cited IDs exist; it does not prove the AI's statement about them is correct. That

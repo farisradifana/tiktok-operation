@@ -328,7 +328,7 @@ def _csrf(request: Request) -> str | None:
 
 
 def _public_origins() -> set[str]:
-    """Origins allowed besides the request's own host. Behind the Cloudflare Worker the container always sees
-    "Host: container", so deploy/start.sh names the public site here (WEB_PUBLIC_ORIGIN, comma-separated)."""
+    """Origins allowed besides the request's own host. Behind a proxy that changes the Host header,
+    name the public site here (WEB_PUBLIC_ORIGIN, comma-separated)."""
     raw = os.getenv("WEB_PUBLIC_ORIGIN", "")
     return {o.strip().rstrip("/").lower() for o in raw.split(",") if o.strip().startswith(("https://", "http://"))}
