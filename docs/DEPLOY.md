@@ -58,7 +58,10 @@ They live in Coolify, under the application's Environment Variables, and nowhere
 | `GOV_API_KEY`, `GOV_REVIEWER_KEY` | API key and reviewer key, at least 32 characters, different from each other |
 | `GEMINI_API_KEY` | Google Gemini API key for the five Gemini credentials |
 | `GEMINI_API_KEY_1` to `GEMINI_API_KEY_5` | Optional: a separate key for `Gemini 1` to `Gemini 5` |
-| `GOV_WEBHOOK_KEY`, `N8N_ENCRYPTION_KEY` | Random, made new by the script. They never leave the container |
+| `GOV_WEBHOOK_KEY` | Random, made new by the script. It never leaves the container |
+
+`N8N_ENCRYPTION_KEY` is not needed: `deploy/n8n_bootstrap.py` makes a new one at each start, because the n8n database
+starts empty each time.
 
 Never set `SUPABASE_DB_URL` (owner role) on the VPS. `start.sh` logs which secrets are set, never their values.
 

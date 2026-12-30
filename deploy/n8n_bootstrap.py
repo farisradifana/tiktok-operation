@@ -2,7 +2,7 @@
 
 Run by deploy/start.sh in the background. Each container start begins with an empty n8n database, so this script:
 1. writes the workflow's credentials from environment variables to a private temporary file, imports them
-   (n8n encrypts them with N8N_ENCRYPTION_KEY) and deletes the file;
+   (n8n encrypts them with N8N_ENCRYPTION_KEY, a new random key at each start) and deletes the file;
 2. imports n8n/tiktok-governance-intelligence.workflow.json and publishes it;
 3. replaces itself with `n8n start`.
 
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -32,9 +33,9 @@ GEMINI = {
     "tSxc3gnZN0gBOcVj": ("Gemini 4", "GEMINI_API_KEY_4"),
     "7hF2PAEqAZsGYE3E": ("Gemini 5", "GEMINI_API_KEY_5"),
 }
-REQUIRED = ("N8N_ENCRYPTION_KEY", "GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY")
+REQUIRED = ("GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY")
 # Passed to n8n as they are, when set. Everything else is withheld.
-PASS_THROUGH = ("PATH", "HOME", "LANG", "TZ", "N8N_ENCRYPTION_KEY")
+PASS_THROUGH = ("PATH", "HOME", "LANG", "TZ")
 
 
 def log(msg: str) -> None:
@@ -59,6 +60,7 @@ def n8n_env(env: dict[str, str], user_folder: str) -> dict[str, str]:
     out = {k: env[k] for k in PASS_THROUGH if env.get(k)}
     out.update({
         "N8N_USER_FOLDER": user_folder,
+        "N8N_ENCRYPTION_KEY": secrets.token_hex(32),  # the n8n database lives only as long as this process
         "N8N_PORT": "5678",
         "N8N_LISTEN_ADDRESS": "127.0.0.1",  # only the dashboard in this container calls n8n
         "N8N_PROTOCOL": "http",

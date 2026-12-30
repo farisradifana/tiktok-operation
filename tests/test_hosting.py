@@ -71,7 +71,7 @@ def test_visitor_key_hashes_ip():
     assert al.visitor_key({}) == al.visitor_key(None) == "unknown"
 
 
-ENV = {"N8N_ENCRYPTION_KEY": "enc", "GEMINI_API_KEY": "g-all", "GEMINI_API_KEY_3": "g-3", "GOV_API_KEY": "api",
+ENV = {"GEMINI_API_KEY": "g-all", "GEMINI_API_KEY_3": "g-3", "GOV_API_KEY": "api",
        "GOV_WEBHOOK_KEY": "hook", "SUPABASE_DB_AGENT_URL": "postgres://secret",
        "GOV_REVIEWER_KEY": "reviewer", "PATH": "/usr/bin"}
 
@@ -94,7 +94,7 @@ def test_bootstrap_withholds_unneeded_secrets():
     env = boot.n8n_env(ENV, "/tmp/n8n-x")
     for name in ("SUPABASE_DB_AGENT_URL", "GOV_REVIEWER_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY", "GEMINI_API_KEY"):
         assert name not in env
-    assert env["N8N_ENCRYPTION_KEY"] == "enc" and env["N8N_BLOCK_ENV_ACCESS_IN_NODE"] == "true"
+    assert len(env["N8N_ENCRYPTION_KEY"]) == 64 and env["N8N_BLOCK_ENV_ACCESS_IN_NODE"] == "true"
     assert env["N8N_LISTEN_ADDRESS"] == "127.0.0.1" and "WEBHOOK_URL" not in env  # nothing public reaches n8n
 
 
@@ -103,7 +103,7 @@ def test_bootstrap_skips_when_secrets_missing(monkeypatch, capsys):
         monkeypatch.delenv(v, raising=False)
     boot.main()
     out = capsys.readouterr().out
-    assert "missing: N8N_ENCRYPTION_KEY" in out and "GOV_WEBHOOK_KEY" in out
+    assert "missing: GEMINI_API_KEY" in out and "GOV_WEBHOOK_KEY" in out
 
 
 def test_no_telegram_bot_in_the_hosted_setup():
@@ -118,7 +118,7 @@ def test_vps_env_holds_what_the_server_needs_and_not_the_owner_url():
     values, missing = vps_env.build(full)
     assert missing == [] and "SUPABASE_DB_URL" not in values
     assert set(boot.REQUIRED) <= set(values)
-    assert values["GOV_WEBHOOK_KEY"] != "local" and len(values["N8N_ENCRYPTION_KEY"]) == 64
+    assert values["GOV_WEBHOOK_KEY"] != "local" and len(values["GOV_WEBHOOK_KEY"]) == 64
     assert vps_env.build({**full, "GOV_API_KEY": " "})[1] == ["GOV_API_KEY"]
     assert vps_env.coolify_text({"A": "1", "B": "2"}) == (
         "# coolify: literal buildtime=false\nA=1\n# coolify: literal buildtime=false\nB=2")

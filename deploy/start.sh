@@ -6,7 +6,7 @@
 set -eu
 
 for v in SUPABASE_DB_READONLY_URL SUPABASE_DB_AGENT_URL GOV_API_KEY GOV_REVIEWER_KEY GOV_WEBHOOK_KEY \
-         N8N_ENCRYPTION_KEY GEMINI_API_KEY; do
+         GEMINI_API_KEY; do
   eval "val=\${$v:-}"
   if [ -n "$val" ]; then echo "start: $v is set"; else echo "start: $v is NOT set" >&2; fi
 done
