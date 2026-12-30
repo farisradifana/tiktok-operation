@@ -26,6 +26,27 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
 - The workflow `.github/workflows/deploy.yml` builds the image and runs `wrangler deploy` on every push to `main`
   (and on manual dispatch). It needs the Workers Paid plan, which Cloudflare Containers require.
 
+### Cost limit: the container stops at $2
+
+Cloudflare has no hard spending limit for Containers (its budget alerts only send email), so the Durable Object
+enforces one (`cloudflare/src/meter.ts`):
+
+- While the container runs, an alarm meters its running time every minute. At an estimated **$2 in any 31 days** it
+  destroys the container. Visitors then get a "paused" page (503) with the date it can start again, and no request
+  starts the container before that date.
+- The window rolls instead of following the billing month. No billing period is longer than 31 days, so none can pass
+  the limit whatever day it starts on. After a stop, the site comes back as the old days leave the window.
+- The estimate is the published `standard-1` price with the CPU counted as always busy, and it ignores the free
+  allowance of the plan: about $0.074 per running hour, so about 27 hours in 31 days. The real charge is lower.
+- Not counted: network egress, the Workers Paid plan fee, Worker and Durable Object requests, other containers on the
+  account, and container time before the limit was first deployed.
+- Usage is kept in the Durable Object's storage, so deploys and restarts do not reset it. An open browser tab keeps the
+  container awake and uses the budget.
+- Each stop is logged with its reason and the estimated cost (Workers > tiktok-operation > Logs).
+- To change the limit, edit `COST_LIMIT_USD` in `cloudflare/src/meter.ts` and deploy. If `instance` in `index.ts`
+  changes, change `INSTANCE` in `meter.ts` with it.
+- Tests: `npm test` in `cloudflare/` (also run by the deploy workflow before each deploy).
+
 ### Scheduling policy migration (2026-12-14)
 
 The first application used the deprecated `default` scheduling policy, which cannot be changed in place. The live

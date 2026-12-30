@@ -4,7 +4,8 @@
   "description": "Cloudflare Worker that serves the TikTok Operation Streamlit dashboard from a Cloudflare Container.",
   "scripts": {
     "deploy": "wrangler deploy",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "node --test"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261210.1",
