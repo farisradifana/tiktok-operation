@@ -120,6 +120,8 @@ def test_vps_env_holds_what_the_server_needs_and_not_the_owner_url():
     assert set(boot.REQUIRED) <= set(values)
     assert values["GOV_WEBHOOK_KEY"] != "local" and len(values["N8N_ENCRYPTION_KEY"]) == 64
     assert vps_env.build({**full, "GOV_API_KEY": " "})[1] == ["GOV_API_KEY"]
+    assert vps_env.coolify_text({"A": "1", "B": "2"}) == (
+        "# coolify: literal buildtime=false\nA=1\n# coolify: literal buildtime=false\nB=2")
 
 
 def test_nothing_of_the_cloudflare_container_setup_is_left():

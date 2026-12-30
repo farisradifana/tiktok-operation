@@ -32,9 +32,11 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id, on th
 | Port | 8501 exposed, none published |
 | Domain | `http://tiktok-operation.farisradifana.my.id` (HTTPS ends at Cloudflare) |
 | Container name | Fixed, so a deploy stops the old container before it starts the new one. The VPS has too little memory for two |
-| Memory limit | 1536 MB, so this application cannot starve the others on the VPS |
+| Memory limit | 1536 MB, or 2560 MB with swap, so this application cannot starve the others on the VPS |
+| Build arguments | Managed manually in Dockerfile, with Docker BuildKit secrets, so no variable enters the image |
+| Health check | The one in the `Dockerfile`; Coolify's own check stays off |
 
-Tunnel route (Cloudflare Zero Trust > Networks > Tunnels): `tiktok-operation.farisradifana.my.id` to
+Tunnel route (Cloudflare dashboard > Networking > Tunnels > `vps-radifan` > Routes): `tiktok-operation.farisradifana.my.id` to
 `http://127.0.0.1:80`.
 
 ## Deploy a change
@@ -46,7 +48,8 @@ Push to `main`, then press **Redeploy** on the application in Coolify. The site 
 They live in Coolify, under the application's Environment Variables, and nowhere in this repository. To set them:
 
 1. Run `.\scripts\vps_env.cmd`. It copies the variables below from `.env` to the clipboard and prints their names only.
-2. In Coolify, open Environment Variables > Developer view, paste, save, and redeploy.
+2. In Coolify, open Environment Variables > Developer view, paste under Production, save, and redeploy. The pasted
+   comment lines make each variable runtime-only.
 
 | Variable | Value |
 |---|---|

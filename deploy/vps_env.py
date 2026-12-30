@@ -29,15 +29,20 @@ def build(env: Mapping[str, str | None]) -> tuple[dict[str, str], list[str]]:
     return out, missing
 
 
+def coolify_text(values: Mapping[str, str]) -> str:
+    """Text for Coolify's Developer view. The flags keep each value out of the image build and stop Coolify from
+    expanding a $ inside it."""
+    return "\n".join(f"# coolify: literal buildtime=false\n{name}={value}" for name, value in values.items())
+
+
 def main() -> int:
     values, missing = build(dotenv_values(ENV_FILE))
     if missing:
         print("Nothing copied. Not set in .env: " + ", ".join(missing))
         return 1
-    text = "\n".join(f"{name}={value}" for name, value in values.items())
-    subprocess.run(["clip.exe"], input=text.encode("ascii"), check=True, timeout=10)
+    subprocess.run(["clip.exe"], input=coolify_text(values).encode("ascii"), check=True, timeout=10)
     print("Copied to the clipboard: " + ", ".join(values))
-    print("Paste them in Coolify: the application > Environment Variables > Developer view, then save.")
+    print("Paste them in Coolify: the application > Environment Variables > Developer view > Production, then save.")
     print("Afterwards copy any other text, so the values do not stay in the clipboard.")
     return 0
 
