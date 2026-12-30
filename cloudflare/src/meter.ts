@@ -13,12 +13,18 @@ export const WINDOW_DAYS = 31;
 /** How often a running container is metered. */
 export const TICK_MS = 60 * 1000;
 
-/** `standard-1`: 1/2 vCPU, 4 GiB, 8 GB. Change together with `instance` in index.ts. */
-const INSTANCE = { vcpu: 0.5, memoryGib: 4, diskGb: 8 };
+/**
+ * Size of the container: index.ts starts it with this, and the price below follows it.
+ * Streamlit, the Governance API and n8n share the memory. Cloudflare's metrics for December 2026 show about 0.9 GiB in
+ * use and peaks near 1.5 GiB, so the `basic` type (1 GiB) is too small.
+ */
+export const INSTANCE = { vcpu: 0.5, memoryMib: 2048, diskMb: 4000 };
 /** USD per second: https://developers.cloudflare.com/containers/platform/pricing/ (checked 2026-12-30). */
 const PRICE = { vcpu: 0.00002, memoryGib: 0.0000025, diskGb: 0.00000007 };
 export const USD_PER_SECOND =
-  INSTANCE.vcpu * PRICE.vcpu + INSTANCE.memoryGib * PRICE.memoryGib + INSTANCE.diskGb * PRICE.diskGb;
+  INSTANCE.vcpu * PRICE.vcpu +
+  (INSTANCE.memoryMib / 1024) * PRICE.memoryGib +
+  (INSTANCE.diskMb / 1000) * PRICE.diskGb;
 
 const BUDGET_MS = (COST_LIMIT_USD / USD_PER_SECOND) * 1000;
 /** Stop this much early: the container runs on until the next tick, and a tick can be late. */

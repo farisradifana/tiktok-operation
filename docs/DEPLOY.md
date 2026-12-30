@@ -1,13 +1,13 @@
 # Hosted dashboard (Cloudflare Containers)
 
-The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also on the Worker's workers.dev address).
+The dashboard runs online at https://tiktok-operation.farisradifana.my.id. The Worker's workers.dev address is off.
 
 ## How it runs
 
 - `cloudflare/` holds a Cloudflare Worker (`src/index.ts`) and a Durable Object, `DashboardDO`, that owns one
-  Cloudflare Container (scheduling policy `durable_object`, instance type `standard-1`: 4 GiB). The Worker sends every
+  Cloudflare Container (scheduling policy `durable_object`, 1/2 vCPU, 2 GiB, 4 GB disk). The Worker sends every
   request to that object, which starts the container if needed, waits for Streamlit's health check and proxies the
-  request, including Streamlit's WebSocket (bridged inside the object so an open session keeps the container awake).
+  request, including Streamlit's WebSocket (bridged inside the object, which sees when a session is in use).
 - The image is built from the root `Dockerfile`. It holds the dashboard, `src/db`, `src/api`, n8n 2.35.7 (installed
   with Node 22 in a separate build stage) and the workflow `n8n/tiktok-governance-intelligence.workflow.json`. No data
   files, models, tests or secrets go into it (`.dockerignore`).
@@ -21,10 +21,29 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id (also 
   `governance-chat` webhook are not reachable from the Internet.
 - Streamlit receives `Host: container` from the container runtime, so `start.sh` allows the public origin with
   `--server.corsAllowedOrigins`. CORS protection stays on: a WebSocket from any other origin gets 403.
-- The container sleeps after 15 minutes without traffic. The first visit after that waits while it starts; n8n needs
-  about a minute longer than the dashboard.
+- The container sleeps after 5 minutes without use, and the first visit after that waits while it starts; n8n needs
+  about a minute longer than the dashboard. See "What keeps it running".
 - The workflow `.github/workflows/deploy.yml` builds the image and runs `wrangler deploy` on every push to `main`
   (and on manual dispatch). It needs the Workers Paid plan, which Cloudflare Containers require.
+
+### What keeps it running
+
+The container is billed while it runs, so only a person using the dashboard should keep it running (2026-12-30):
+
+- **Use** is opening a page or a session message (a click, a filter, a question and its answer). An open tab that nobody
+  touches does not count, and a session older than 30 minutes stops counting until the page is reloaded.
+- After 5 minutes without use the container stops. The open page then shows Streamlit's connection error. Reload it
+  to continue; unsaved filters and the chat on the page are gone. 5 minutes is also the longest wait for an answer in Ask the
+  agents (`TIMEOUT_S`), so do not set it lower.
+- Only opening a page starts it (`Sec-Fetch-Mode: navigate`). A forgotten tab that reconnects by itself, a prefetch
+  and a POST such as Telegram's get a 503. Browsers older than about March 2023 do not send that header and cannot
+  wake it.
+- The Worker answers `/robots.txt` (nothing may be crawled) and refuses clients that name themselves as bots, link
+  previews, monitors or scripts with a 403 (`cloudflare/src/visitors.ts`). Shared links therefore show no preview,
+  and a check with `curl` needs a browser's `User-Agent` and `Sec-Fetch-Mode` headers.
+- Cloudflare's metrics for December 2026 show about 0.9 GiB of memory in use and peaks near 1.5 GiB, so the `basic`
+  type (1 GiB) is too small while n8n runs in the same container.
+- Disk is billed at its full size, not by use: deleting files inside the container saves nothing.
 
 ### Cost limit: the container stops at $2
 
@@ -36,15 +55,15 @@ enforces one (`cloudflare/src/meter.ts`):
   starts the container before that date.
 - The window rolls instead of following the billing month. No billing period is longer than 31 days, so none can pass
   the limit whatever day it starts on. After a stop, the site comes back as the old days leave the window.
-- The estimate is the published `standard-1` price with the CPU counted as always busy, and it ignores the free
-  allowance of the plan: about $0.074 per running hour, so about 27 hours in 31 days. The real charge is lower.
+- The estimate is the published price with the CPU counted as always busy, and it ignores the free
+  allowance of the plan: about $0.055 per running hour, so about 36 hours in 31 days. The real charge is lower.
 - Not counted: network egress, the Workers Paid plan fee, Worker and Durable Object requests, other containers on the
   account, and container time before the limit was first deployed.
-- Usage is kept in the Durable Object's storage, so deploys and restarts do not reset it. An open browser tab keeps the
-  container awake and uses the budget.
+- Usage is kept in the Durable Object's storage, so deploys and restarts do not reset it. After a change of size, the
+  hours already used are priced at the new size.
 - Each stop is logged with its reason and the estimated cost (Workers > tiktok-operation > Logs).
-- To change the limit, edit `COST_LIMIT_USD` in `cloudflare/src/meter.ts` and deploy. If `instance` in `index.ts`
-  changes, change `INSTANCE` in `meter.ts` with it.
+- To change the limit, edit `COST_LIMIT_USD` in `cloudflare/src/meter.ts` and deploy. The size of the
+  container, `INSTANCE` in the same file, sets both what is started and its price.
 - Tests: `npm test` in `cloudflare/` (also run by the deploy workflow before each deploy).
 
 ### Scheduling policy migration (2026-12-14)

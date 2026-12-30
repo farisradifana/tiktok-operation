@@ -3,11 +3,13 @@
  *
  * Every request, including Streamlit's WebSocket, goes to one container instance. The container gets the database
  * URLs and API keys from Worker secrets at start; nothing secret is in the image or the repository.
- * The instance sleeps after 15 minutes without traffic, so the first visit after that takes a few seconds.
+ * The instance sleeps after 5 minutes without use, and only opening a page wakes it, so the first visit after that waits
+ * while it starts. An open but unused tab, bots and other automatic requests neither keep it awake nor wake it.
  * It is stopped, and not started again, while its estimated cost is at the limit in meter.ts.
  */
 import { DurableObject } from "cloudflare:workers";
-import { COST_LIMIT_USD, CostMeter, TICK_MS, WINDOW_DAYS } from "./meter.ts";
+import { COST_LIMIT_USD, CostMeter, INSTANCE, TICK_MS, WINDOW_DAYS } from "./meter.ts";
+import { isBot, opensPage, ROBOTS_TXT } from "./visitors.ts";
 
 interface Env {
   /** Legacy application (`default` scheduling, deprecated). Kept only for rollback; it receives no traffic. */
@@ -55,10 +57,13 @@ function runtimeEnv(env: Env): Record<string, string> {
 }
 
 const PORT = 8501;
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
+/** Not lower than the longest wait for an answer in Ask the agents (TIMEOUT_S in dashboard/queries/agent_chat.py). */
+const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
+/** A session older than this no longer keeps the container awake. Reloading the page starts a new one. */
+const SESSION_MAX_MS = 30 * 60 * 1000;
 const CONTAINER_VERSION_KEY = "containerVersion"; // Worker version that started the running container
-const LAST_ACTIVITY_KEY = "lastActivity"; // time of the last request or open session
-const ACTIVITY_WRITE_MS = 10 * 1000; // do not write the time for every asset of a page
+const LAST_ACTIVITY_KEY = "lastActivity"; // time of the last page opened or session message
+const ACTIVITY_WRITE_MS = 10 * 1000; // do not write the time for every message
 const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit cold start is usually 5-20 s.
 /**
  * Live class on the `durable_object` scheduling policy, using the Durable Object Container API directly.
@@ -71,7 +76,6 @@ const READY_ATTEMPTS = 300; // x 200 ms wait (+ up to 1 s per try): Streamlit co
  */
 export class DashboardDO extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
-  private openSockets = 0;
   private readonly meter: CostMeter;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -93,23 +97,21 @@ export class DashboardDO extends DurableObject<Env> {
       if (this.ctx.container?.running) await this.stop("cost limit reached");
       return this.paused();
     }
-    this.touch();
+    if (opensPage(request)) this.touch();
+    // A tab left open reconnects by itself for as long as it is open. Only a person opening a page starts the container.
+    else if (!this.ctx.container?.running) return text("The dashboard is asleep. Reload the page to wake it.", 503);
     if (!(await this.ready())) {
       if (this.meter.limitReached(Date.now())) return this.paused();
-      return new Response("The dashboard is starting. Reload in a few seconds.", {
-        status: 503,
-        headers: { "retry-after": "5", "content-type": "text/plain; charset=utf-8" },
-      });
+      return text("The dashboard is starting. Reload in a few seconds.", 503, { "retry-after": "5" });
     }
 
     // The runtime presents "Host: container" to the container whatever the URL says; deploy/start.sh allows the public
     // origin in Streamlit so its WebSocket origin check still passes.
     const response = await this.ctx.container!.getTcpPort(PORT).fetch(request.url.replace("https:", "http:"), request);
     if (!response.webSocket) return response;
-    this.openSockets++;
+    const opened = Date.now();
     return bridge(response, () => {
-      this.openSockets--;
-      this.touch();
+      if (Date.now() - opened < SESSION_MAX_MS) this.touch();
     });
   }
 
@@ -125,7 +127,6 @@ export class DashboardDO extends DurableObject<Env> {
       if (!this.starting) await this.ctx.storage.deleteAlarm();
       return;
     }
-    if (this.openSockets > 0) this.touch();
     if (this.meter.limitReached(now)) await this.stop("cost limit reached");
     else if (now - (this.ctx.storage.kv.get<number>(LAST_ACTIVITY_KEY) ?? 0) >= INACTIVITY_TIMEOUT_MS) await this.stop("idle");
   }
@@ -150,17 +151,11 @@ export class DashboardDO extends DurableObject<Env> {
   private paused(): Response {
     const now = Date.now();
     const resumes = this.meter.resumesAt(now);
-    return new Response(
+    return text(
       `This dashboard is paused: its hosting reached the $${COST_LIMIT_USD} cost limit for ${WINDOW_DAYS} days. ` +
         `It can start again on ${resumes.toISOString().slice(0, 10)} (UTC).`,
-      {
-        status: 503,
-        headers: {
-          "retry-after": String(Math.ceil((resumes.getTime() - now) / 1000)),
-          "cache-control": "no-store",
-          "content-type": "text/plain; charset=utf-8",
-        },
-      },
+      503,
+      { "retry-after": String(Math.ceil((resumes.getTime() - now) / 1000)) },
     );
   }
 
@@ -196,8 +191,7 @@ export class DashboardDO extends DurableObject<Env> {
       this.meter.start(Date.now());
       container.start({
         image: container.images.base,
-        // 4 GiB: Streamlit, the Governance API and n8n (with its Code-node task runner) share this instance.
-        instance: "standard-1", // priced in meter.ts
+        instance: INSTANCE,
         // The dashboard reads Supabase over the Internet; the Container class allowed this by default, start() does not.
         enableInternet: true,
         env: runtimeEnv(this.env),
@@ -209,6 +203,13 @@ export class DashboardDO extends DurableObject<Env> {
       throw new Error(`Container did not become ready on port ${PORT}`);
     }
   }
+}
+
+function text(body: string, status: number, headers: Record<string, string> = {}): Response {
+  return new Response(body, {
+    status,
+    headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", ...headers },
+  });
 }
 
 /** Poll a health URL on a container port until it answers 2xx. Returns false after the given number of attempts. */
@@ -228,21 +229,18 @@ async function waitFor(port: Fetcher, url: string, attempts: number): Promise<bo
 
 /**
  * Accept both ends of a container WebSocket inside the Durable Object and relay messages. A socket that only passed
- * through would not keep the Durable Object (and so the container) active while Streamlit's session is open.
- * `onClosed` runs once, when either end closes or fails.
+ * through would hide the session's messages, which are what counts as use of the dashboard.
+ * `onMessage` runs for each message in either direction. The dashboard only sends in reply to the browser, so an unused
+ * tab is silent, while an answer that took minutes still leaves its reader time to read it.
  */
-function bridge(response: Response, onClosed: () => void): Response {
+function bridge(response: Response, onMessage: () => void): Response {
   const upstream = response.webSocket!;
   const [client, server] = Object.values(new WebSocketPair());
   upstream.accept();
   server.accept();
-  let open = true;
-  const closed = () => {
-    if (open) onClosed();
-    open = false;
-  };
   const relay = (from: WebSocket, to: WebSocket) => {
     from.addEventListener("message", (event) => {
+      onMessage();
       try {
         to.send(event.data);
       } catch {
@@ -250,7 +248,6 @@ function bridge(response: Response, onClosed: () => void): Response {
       }
     });
     from.addEventListener("close", (event) => {
-      closed();
       // 1005 and 1006 are reserved and cannot be sent in a close frame.
       const code = event.code === 1005 || event.code === 1006 ? 1000 : event.code;
       try {
@@ -260,7 +257,6 @@ function bridge(response: Response, onClosed: () => void): Response {
       }
     });
     from.addEventListener("error", () => {
-      closed();
       try {
         to.close(1011, "peer error");
       } catch {
@@ -275,6 +271,8 @@ function bridge(response: Response, onClosed: () => void): Response {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (new URL(request.url).pathname === "/robots.txt") return text(ROBOTS_TXT, 200, { "cache-control": "max-age=86400" });
+    if (isBot(request)) return text("Automated visits are not served.", 403);
     return env.DASHBOARD_DO.getByName("main").fetch(request);
   },
 } satisfies ExportedHandler<Env>;

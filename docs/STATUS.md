@@ -13,7 +13,7 @@ Last update: 2026-12-14
 | 7 Dashboard | Done | `docs/DASHBOARD.md`. Streamlit + Plotly, 9 pages (Ask the agents and Human review added in Phase 8) incl. Data Architecture (6 layers), read-only `gov_reader`, fixed parameterized SQL, semantic layer from allow-listed fragments. Agent-API run of every page, live known-totals tests. |
 | 8 Integration | Done | `docs/INTEGRATION.md`. Ask the agents page (chat via the n8n webhook, key server-side; needs `GOV_WEBHOOK_KEY` in `.env`), Human review page (decisions via the Governance API, reviewer key server-side), `.\scripts\integration.cmd` (18 read-only checks: audit/review consistency, evidence-ID grounding, API key rules). 18/18 pass after the first live runs (2026-12-13) |
 | 9 Final validation + docs | Done | `README.md`, `docs/ARCHITECTURE.md`, `docs/BUSINESS_IMPACT.md`; 14 screenshots in `portfolio\` (`scripts\capture_portfolio.py`). Full suite 230 tests: 229 pass, 1 fails by design (owner's n8n export) |
-| Hosting | Set up 2026-12-14 | Dashboard + Governance API on Cloudflare Containers, deployed by GitHub Actions; `docs/DEPLOY.md`. 2026-12-14: moved to the `durable_object` scheduling policy; n8n (Ask the agents with question limits) runs in the container. 2026-12-30: the container stops at an estimated $2 in any 31 days |
+| Hosting | Set up 2026-12-14 | Dashboard + Governance API on Cloudflare Containers, deployed by GitHub Actions; `docs/DEPLOY.md`. 2026-12-14: moved to the `durable_object` scheduling policy; n8n (Ask the agents with question limits) runs in the container. 2026-12-30: the container stops at an estimated $2 in any 31 days, and after 5 minutes without use (1/2 vCPU, 2 GiB, 4 GB; only opening a page starts it) |
 
 ## Commands (PowerShell or cmd, from the project root)
 
