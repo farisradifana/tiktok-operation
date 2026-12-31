@@ -1,7 +1,7 @@
 # Hosted dashboard (VPS, Coolify)
 
 The dashboard runs online at https://tiktok-operation.farisradifana.my.id, on the owner's VPS, always on. Coolify
-(https://coolify.kata10.dev) starts and restarts it. GitHub Actions builds the image: building on the VPS filled its
+(https://coolify.farisradifana.my.id) starts and restarts it. GitHub Actions builds the image: building on the VPS filled its
 memory. The site moved to the VPS on 2026-12-31 from Cloudflare Containers.
 
 ## How it runs
