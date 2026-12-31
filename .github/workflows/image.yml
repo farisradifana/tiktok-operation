@@ -1,5 +1,6 @@
 # Builds the hosted image, tests it and pushes it to ghcr.io/farisradifana/tiktok-operation. The VPS compiles nothing:
-# deploy/coolify.Dockerfile names the finished image by commit SHA (docs/DEPLOY.md). There is no pull_request trigger on purpose, so a pull request cannot push.
+# deploy/coolify.Dockerfile names the finished image by commit SHA. The release job writes that SHA, which makes Coolify
+# deploy it, and then deletes every older image (docs/DEPLOY.md). There is no pull_request trigger on purpose, so a pull request cannot push.
 name: Image
 
 on:
@@ -27,6 +28,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,13 +57,55 @@ jobs:
 
       # Same build, taken from the builder's cache.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: push
         with:
           context: .
           platforms: linux/amd64
           push: true
+          provenance: false
           tags: |
             ghcr.io/farisradifana/tiktok-operation:${{ github.sha }}
             ghcr.io/farisradifana/tiktok-operation:latest
           labels: |
             org.opencontainers.image.source=https://github.com/farisradifana/tiktok-operation
             org.opencontainers.image.revision=${{ github.sha }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      # The push webhook of this commit starts the deploy in Coolify. It starts no workflow run.
+      - name: Pin the new image
+        run: |
+          set -euo pipefail
+          file="repos/$GITHUB_REPOSITORY/contents/deploy/coolify.Dockerfile"
+          old=$(gh api "$file?ref=main" --jq .content | base64 -d)
+          new=$(sed -E "s|^(FROM ghcr\.io/farisradifana/tiktok-operation:)[0-9a-f]{40}$|\1$GITHUB_SHA|" <<<"$old")
+          grep -qx "FROM ghcr.io/farisradifana/tiktok-operation:$GITHUB_SHA" <<<"$new"
+          if [ "$new" = "$old" ]; then echo "already pinned"; exit 0; fi
+          gh api -X PUT "$file" -f branch=main -f message="Deploy image ${GITHUB_SHA:0:7}" \
+            -f sha="$(gh api "$file?ref=main" --jq .sha)" -f content="$(base64 -w0 <<<"$new")" --jq .commit.sha
+
+      # The owner wants no old images. A rollback is a revert commit, which builds a new image.
+      - name: Delete every older image
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          image=ghcr.io/farisradifana/tiktok-operation
+          versions=/users/farisradifana/packages/container/tiktok-operation/versions
+          keep=$(echo "$DIGEST"; docker buildx imagetools inspect --raw "$image@$DIGEST" | jq -r '.manifests[]?.digest')
+          list=$(gh api --paginate "$versions?per_page=100" --jq '.[] | "\(.id) \(.name)"')
+          grep -q "$DIGEST" <<<"$list"
+          while read -r id name; do
+            if grep -qx "$name" <<<"$keep"; then echo "keep   $name"; continue; fi
+            gh api -X DELETE "$versions/$id"
+            echo "delete $name"
+          done <<<"$list"
+          docker buildx imagetools inspect "$image:$GITHUB_SHA" >/dev/null

@@ -1,14 +1,19 @@
 # Hosted dashboard (VPS, Coolify)
 
 The dashboard runs online at https://tiktok-operation.farisradifana.my.id, on the owner's VPS, always on. Coolify
-(https://coolify.kata10.dev) builds, starts and restarts it. It moved there on 2026-12-31 from Cloudflare Containers.
+(https://coolify.kata10.dev) starts and restarts it. GitHub Actions builds the image: building on the VPS filled its
+memory. The site moved to the VPS on 2026-12-31 from Cloudflare Containers.
 
 ## How it runs
 
-- Coolify clones this public repository and builds the root `Dockerfile`: the dashboard, `src/db`, `src/api`, n8n 2.35.7
-  (installed with Node 22 in a separate build stage) and the workflow
-  `n8n/tiktok-governance-intelligence.workflow.json`. No data files, models, tests or secrets go into the image
-  (`.dockerignore`).
+- `.github/workflows/image.yml` builds the root `Dockerfile` on each push to `main` that changes more than docs: the
+  dashboard, `src/db`, `src/api`, n8n 2.35.7 (installed with Node 22 in a separate build stage, without the files it
+  never loads) and the workflow `n8n/tiktok-governance-intelligence.workflow.json`. No data files, models, tests or
+  secrets go into the image (`.dockerignore`).
+- The workflow starts the new image with the VPS's limits and made-up keys (`.github/smoke-image.sh`). Only an image that
+  passes goes to the public package `ghcr.io/farisradifana/tiktok-operation`, tagged with the full commit SHA and `latest`.
+- Coolify deploys `deploy/coolify.Dockerfile`, which names one of those images by commit SHA. It installs and compiles
+  nothing, so a deploy costs the VPS a download.
 - `deploy/start.sh` starts three processes:
   - the Governance API on 127.0.0.1:8800 (never exposed);
   - n8n through `deploy/n8n_bootstrap.py`: it imports the workflow's 7 credentials from environment variables (through a
@@ -28,28 +33,47 @@ The dashboard runs online at https://tiktok-operation.farisradifana.my.id, on th
 | Setting | Value |
 |---|---|
 | Source | Public repository `https://github.com/farisradifana/tiktok-operation`, branch `main` |
-| Build pack | Dockerfile, `/Dockerfile` |
+| Build pack | Dockerfile, `/deploy/coolify.Dockerfile`. Never `/Dockerfile`: that builds everything on the VPS |
+| Auto-deploy | On, through the GitHub push webhook |
+| Watch path | `deploy/coolify.Dockerfile`, so only a new image starts a deploy |
 | Port | 8501 exposed, none published |
 | Domain | `http://tiktok-operation.farisradifana.my.id` (HTTPS ends at Cloudflare) |
 | Container name | Fixed, so a deploy stops the old container before it starts the new one. The VPS has too little memory for two |
 | Memory limit | 1536 MB, or 2560 MB with swap, so this application cannot starve the others on the VPS |
+| CPU limit | 1 of the VPS's 2 CPUs, for the same reason |
 | Build arguments | Managed manually in Dockerfile, with Docker BuildKit secrets, so no variable enters the image |
-| Health check | The one in the `Dockerfile`; Coolify's own check stays off |
+| Health check | The one in `deploy/coolify.Dockerfile`; Coolify's own check stays off |
 
 Tunnel route (Cloudflare dashboard > Networking > Tunnels > `vps-radifan` > Routes): `tiktok-operation.farisradifana.my.id` to
 `http://127.0.0.1:80`.
 
 ## Deploy a change
 
-Push to `main`, then press **Redeploy** on the application in Coolify. The site is down for about a minute meanwhile.
+Push it to `main`. The rest runs by itself in about 10 minutes:
+
+1. The **Image** run on GitHub Actions builds, tests and publishes the image. A failed test stops here, and the site keeps
+   its current version.
+2. The run writes the new SHA into `deploy/coolify.Dockerfile` as the commit "Deploy image ...".
+3. That commit's webhook makes Coolify deploy the image. The site is down for less than a minute meanwhile.
+4. The run deletes every older image from the package, so only the current one is left.
+
+Run `git pull` before the next push, because step 2 adds a commit to `main`.
+
+The webhook (GitHub repository > Settings > Webhooks) is signed with a secret that belongs to this application only, so it
+cannot touch anything else on the VPS. The watch path keeps other pushes from restarting the site.
+
+## Roll back
+
+No older image is kept. Revert the bad commit with `git revert` and push: this builds and deploys a new image, in about 10
+minutes.
 
 ## Secrets
 
 They live in Coolify, under the application's Environment Variables, and nowhere in this repository. To set them:
 
 1. Run `.\scripts\vps_env.cmd`. It copies the variables below from `.env` to the clipboard and prints their names only.
-2. In Coolify, open Environment Variables > Developer view, paste under Production, save, and redeploy. The pasted
-   comment lines make each variable runtime-only.
+2. In Coolify, open Environment Variables > Developer view, paste under Production, save, and redeploy. Then check
+   that each variable is runtime-only: Coolify 4.7.13 ignored the pasted comment lines that ask for it.
 
 | Variable | Value |
 |---|---|

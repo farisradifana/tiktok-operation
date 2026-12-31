@@ -1,6 +1,6 @@
 # Project Status
 
-Last update: 2026-12-14
+Last update: 2026-12-31
 
 | Phase | Status | Notes |
 |---|---|---|
@@ -13,7 +13,7 @@ Last update: 2026-12-14
 | 7 Dashboard | Done | `docs/DASHBOARD.md`. Streamlit + Plotly, 9 pages (Ask the agents and Human review added in Phase 8) incl. Data Architecture (6 layers), read-only `gov_reader`, fixed parameterized SQL, semantic layer from allow-listed fragments. Agent-API run of every page, live known-totals tests. |
 | 8 Integration | Done | `docs/INTEGRATION.md`. Ask the agents page (chat via the n8n webhook, key server-side; needs `GOV_WEBHOOK_KEY` in `.env`), Human review page (decisions via the Governance API, reviewer key server-side), `.\scripts\integration.cmd` (18 read-only checks: audit/review consistency, evidence-ID grounding, API key rules). 18/18 pass after the first live runs (2026-12-13) |
 | 9 Final validation + docs | Done | `README.md`, `docs/ARCHITECTURE.md`, `docs/BUSINESS_IMPACT.md`; 14 screenshots in `portfolio\` (`scripts\capture_portfolio.py`). Full suite 230 tests: 229 pass, 1 fails by design (owner's n8n export) |
-| Hosting | Moved 2026-12-31 | Dashboard + Governance API + n8n on the owner's VPS, managed in Coolify, always on; `docs/DEPLOY.md`. Checked live on 2026-12-31: every page loads with data and one policy question to the agents was answered in 90 s; no review decision was submitted. Before that it ran on Cloudflare Containers (2026-12-14 to 2026-12-31), which is removed. |
+| Hosting | Running | Dashboard + Governance API + n8n on the owner's VPS, managed in Coolify, always on; `docs/DEPLOY.md`. GitHub Actions builds, tests and publishes the image; the VPS only downloads it. Checked live on 2026-12-31 with image `b072063`: the overview page loads with data, the API and n8n answer, and one policy question got a sourced answer in 54 s. Idle: under 1% CPU and 784 MiB of memory. The image is 1.7 GB instead of 4.35 GB. Known limit: an agent stops after 5 model steps, so a question that needs more searches ("Which policy covers late dispatch?") returns no answer. |
 
 ## Commands (PowerShell or cmd, from the project root)
 

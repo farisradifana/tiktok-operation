@@ -1,6 +1,6 @@
 # What Coolify deploys on the VPS: the image that GitHub Actions already built and tested. Nothing is compiled or
 # installed here, so a deploy costs the VPS a download and no build work.
-# New version: put the full commit SHA of a green "Image" run below, push, then press Redeploy (docs/DEPLOY.md).
+# The "Image" run on GitHub Actions writes the SHA below, and Coolify deploys each change of this file (docs/DEPLOY.md).
 FROM ghcr.io/farisradifana/tiktok-operation:b0720637ea9f54ee60518fc629e5920f4b4829db
 # Repeated from the root Dockerfile, because Coolify looks for the health check in this file.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

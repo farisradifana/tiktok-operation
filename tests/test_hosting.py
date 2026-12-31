@@ -150,6 +150,14 @@ def test_image_workflow_is_least_privilege_and_never_runs_for_pull_requests():
     image = "ghcr.io/farisradifana/tiktok-operation"
     assert build["tags"].splitlines() == [image + ":${{ github.sha }}", image + ":latest"]
     assert build["platforms"] == "linux/amd64"
+    # Only the release job may write to the repository. It runs after the tested push and uses no third-party action.
+    release = wf["jobs"]["release"]
+    assert set(wf["jobs"]) == {"build", "release"} and release["needs"] == "build"
+    assert release["permissions"] == {"contents": "write", "packages": "write"}
+    pin, clean = release["steps"]
+    assert set(pin) == set(clean) == {"name", "run"}
+    assert "contents/deploy/coolify.Dockerfile" in pin["run"] and "-X DELETE" in clean["run"]
+    assert "${{" not in pin["run"] + clean["run"]
 
 
 def test_the_vps_only_runs_the_finished_image():
