@@ -6,7 +6,7 @@
 set -eu
 
 for v in SUPABASE_DB_READONLY_URL SUPABASE_DB_AGENT_URL GOV_API_KEY GOV_REVIEWER_KEY GOV_WEBHOOK_KEY \
-         GEMINI_API_KEY; do
+         GEMINI_API_KEY LLM_AGENT_KEY LLM_AGENT_MODEL; do
   eval "val=\${$v:-}"
   if [ -n "$val" ]; then echo "start: $v is set"; else echo "start: $v is NOT set" >&2; fi
 done
@@ -25,7 +25,7 @@ fi
 # still runs and Ask the agents says the agents are unavailable.
 (until python -W ignore deploy/n8n_bootstrap.py; do echo "n8n stopped; starting it again." >&2; sleep 30; done) &
 
-# Ask the agents spends the owner's Gemini quota: limit questions per visitor and per day (dashboard/queries/ask_limits.py).
+# Ask the agents spends the owner's model quota: limit questions per visitor and per day (dashboard/queries/ask_limits.py).
 export ASK_RATE_LIMIT=1
 
 # TLS ends at Cloudflare, so Streamlit sees plain HTTP. Name the public origin instead of turning CORS protection off.

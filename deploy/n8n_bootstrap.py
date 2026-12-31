@@ -3,7 +3,8 @@
 Run by deploy/start.sh in the background. Each container start begins with an empty n8n database, so this script:
 1. writes the workflow's credentials from environment variables to a private temporary file, imports them
    (n8n encrypts them with N8N_ENCRYPTION_KEY, a new random key at each start) and deletes the file;
-2. imports n8n/tiktok-governance-intelligence.workflow.json and publishes it;
+2. imports n8n/tiktok-governance-intelligence.workflow.json and publishes it. With LLM_AGENT_KEY and LLM_AGENT_MODEL
+   set, the agents use that model through an OpenAI-compatible service (9Router) instead of Gemini;
 3. replaces itself with `n8n start`.
 
 n8n gets a minimal environment: never the database URLs, the reviewer key or any variable it does not need.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -33,7 +35,10 @@ GEMINI = {
     "tSxc3gnZN0gBOcVj": ("Gemini 4", "GEMINI_API_KEY_4"),
     "7hF2PAEqAZsGYE3E": ("Gemini 5", "GEMINI_API_KEY_5"),
 }
-REQUIRED = ("GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY")
+REQUIRED = ("GEMINI_API_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY")  # GEMINI_API_KEY only without the LLM_AGENT variables
+LLM_CREDENTIAL = {"id": "LLMAgent00000001", "name": "LLM Agent"}
+LLM_BASE_URL = "http://9router:20128/v1"  # 9Router on the VPS, over Docker's private network
+MODEL_NAME = re.compile(r"[\w./:@+ -]{1,120}")  # it goes into JavaScript strings, so no quotes or backslashes
 # Passed to n8n as they are, when set. Everything else is withheld.
 PASS_THROUGH = ("PATH", "HOME", "LANG", "TZ")
 
@@ -42,9 +47,37 @@ def log(msg: str) -> None:
     print(f"n8n-bootstrap: {msg}", flush=True)
 
 
+def llm_agent(env: dict[str, str]) -> bool:
+    """True when the agents use LLM_AGENT_MODEL. Setting only one of the two variables changes nothing."""
+    return bool(env.get("LLM_AGENT_KEY") and env.get("LLM_AGENT_MODEL"))
+
+
+def workflow(env: dict[str, str]) -> dict:
+    """The workflow to import: as committed (Gemini), or with its chat models replaced by LLM_AGENT_MODEL."""
+    wf = json.loads(WORKFLOW.read_text(encoding="utf-8"))
+    if not llm_agent(env):
+        return wf
+    model = env["LLM_AGENT_MODEL"].strip()
+    if not MODEL_NAME.fullmatch(model):
+        raise SystemExit("LLM_AGENT_MODEL is not a valid model name")
+    chat = [n for n in wf["nodes"] if n["type"].endswith(".lmChatGoogleGemini")]
+    old = {n["parameters"]["modelName"] for n in chat}
+    for n in chat:
+        n.update(type="@n8n/n8n-nodes-langchain.lmChatOpenAi", typeVersion=1.3, credentials={"openAiApi": LLM_CREDENTIAL},
+                 parameters={"model": {"__rl": True, "mode": "id", "value": model}, "responsesApiEnabled": False,
+                             "options": {}})
+    for n in wf["nodes"]:  # the audit record names the model that answered
+        if "jsCode" in n["parameters"]:
+            for name in old:
+                n["parameters"]["jsCode"] = n["parameters"]["jsCode"].replace(f"'{name}'", f"'{model}'")
+    return wf
+
+
 def credentials(env: dict[str, str]) -> list[dict]:
     """The workflow's credentials, built from env. Per-agent Gemini keys fall back to GEMINI_API_KEY."""
-    creds = [{"id": cid, "name": name, "type": "googlePalmApi",
+    creds = [{**LLM_CREDENTIAL, "type": "openAiApi",
+              "data": {"apiKey": env["LLM_AGENT_KEY"].strip(), "url": env.get("LLM_AGENT_BASE_URL") or LLM_BASE_URL}}
+             ] if llm_agent(env) else [{"id": cid, "name": name, "type": "googlePalmApi",
               "data": {"host": GEMINI_HOST, "apiKey": env.get(var) or env["GEMINI_API_KEY"]}}
              for cid, (name, var) in GEMINI.items()]
     creds += [
@@ -90,7 +123,7 @@ def run(n8n: str, args: list[str], env: dict[str, str]) -> None:
 
 def main() -> None:
     env = dict(os.environ)
-    missing = [v for v in REQUIRED if not env.get(v)]
+    missing = [v for v in REQUIRED if not env.get(v) and not (v == "GEMINI_API_KEY" and llm_agent(env))]
     if missing:
         log("not started; missing: " + ", ".join(missing))  # names only, never values
         return
@@ -98,8 +131,11 @@ def main() -> None:
     if not n8n:
         log("not started; the n8n command is not installed")
         return
-    workflow_id = json.loads(WORKFLOW.read_text(encoding="utf-8"))["id"]
+    wf = workflow(env)
+    log("the agents use " + ("LLM_AGENT_MODEL" if llm_agent(env) else "Gemini"))
     user_folder = tempfile.mkdtemp(prefix="n8n-")
+    wf_path = Path(user_folder) / "workflow.json"
+    wf_path.write_text(json.dumps(wf), encoding="utf-8")
     child_env = n8n_env(env, user_folder)
 
     fd, cred_path = tempfile.mkstemp(prefix="creds-", suffix=".json")  # mode 0600
@@ -109,8 +145,8 @@ def main() -> None:
         run(n8n, ["import:credentials", f"--input={cred_path}"], child_env)
     finally:
         os.unlink(cred_path)
-    run(n8n, ["import:workflow", f"--input={WORKFLOW}"], child_env)
-    run(n8n, ["publish:workflow", f"--id={workflow_id}"], child_env)
+    run(n8n, ["import:workflow", f"--input={wf_path}"], child_env)
+    run(n8n, ["publish:workflow", f"--id={wf['id']}"], child_env)
     log("starting n8n on port 5678")
     os.execve(n8n, [n8n, "start"], child_env)
 

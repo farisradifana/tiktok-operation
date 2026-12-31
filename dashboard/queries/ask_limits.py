@@ -1,6 +1,6 @@
 """Question limits for Ask the agents on the public dashboard (fictional simulation).
 
-Every answer spends the owner's Gemini quota, so the hosted dashboard limits questions:
+Every answer spends the owner's model quota, so the hosted dashboard limits questions:
 - per visitor: ASK_LIMIT_PER_VISITOR_HOUR questions in any rolling hour (default 5), keyed by a hash of the
   visitor's IP address (Cloudflare's CF-Connecting-IP, which the client cannot set);
 - whole site: ASK_LIMIT_PER_DAY dashboard questions in any rolling 24 hours (default 100), counted from the audit

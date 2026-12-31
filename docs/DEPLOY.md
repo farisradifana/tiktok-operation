@@ -16,7 +16,7 @@ memory. The site moved to the VPS on 2026-12-31 from Cloudflare Containers.
   nothing, so a deploy costs the VPS a download.
 - `deploy/start.sh` starts three processes:
   - the Governance API on 127.0.0.1:8800 (never exposed);
-  - n8n through `deploy/n8n_bootstrap.py`: it imports the workflow's 7 credentials from environment variables (through a
+  - n8n through `deploy/n8n_bootstrap.py`: it imports the workflow's credentials from environment variables (through a
     private temporary file that is deleted at once), imports and publishes the workflow, then runs `n8n start` on
     127.0.0.1:5678 with only the variables n8n needs (no database URL, no reviewer key; Code nodes cannot read the
     environment);
@@ -80,7 +80,9 @@ They live in Coolify, under the application's Environment Variables, and nowhere
 | `SUPABASE_DB_READONLY_URL` | `gov_reader` pooler URL |
 | `SUPABASE_DB_AGENT_URL` | `gov_agent` pooler URL |
 | `GOV_API_KEY`, `GOV_REVIEWER_KEY` | API key and reviewer key, at least 32 characters, different from each other |
-| `GEMINI_API_KEY` | Google Gemini API key for the five Gemini credentials |
+| `LLM_AGENT_KEY`, `LLM_AGENT_MODEL` | Key and model name in 9Router. With both set, all five agents use them. After a change, press Redeploy |
+| `LLM_AGENT_BASE_URL` | Optional: another OpenAI-compatible service. Default `http://9router:20128/v1`, the 9Router on this VPS, reached over Docker's private network |
+| `GEMINI_API_KEY` | Google Gemini API key, used by the agents only when the two `LLM_AGENT` variables are not both set |
 | `GEMINI_API_KEY_1` to `GEMINI_API_KEY_5` | Optional: a separate key for `Gemini 1` to `Gemini 5` |
 | `GOV_WEBHOOK_KEY` | Random, made new by the script. It never leaves the container |
 
@@ -103,7 +105,7 @@ limit. Reset reviews from the local setup if a visitor changes them.
 
 ### Ask the agents limits
 
-Each answer spends the owner's Gemini quota, so the hosted dashboard limits questions
+Each answer spends the owner's model quota, so the hosted dashboard limits questions
 (`dashboard/queries/ask_limits.py`, enabled by `ASK_RATE_LIMIT=1` in `start.sh`):
 
 - 5 questions per visitor in any rolling hour (`ASK_LIMIT_PER_VISITOR_HOUR`), keyed by a hash of Cloudflare's

@@ -92,6 +92,24 @@ def test_bootstrap_credentials_match_workflow():
     assert by_id["CQ972FfLgJp8liNl"]["data"] == {"name": "X-Webhook-Key", "value": "hook"}
 
 
+def test_bootstrap_uses_the_agent_model_when_both_variables_are_set():
+    env = {**ENV, "LLM_AGENT_KEY": "llm-secret", "LLM_AGENT_MODEL": "vendor/new-model"}
+    wf, text = boot.workflow(env), json.dumps(boot.workflow(env))
+    chat = [n for n in wf["nodes"] if ".lmChat" in n["type"]]
+    assert len(chat) == 5 and {n["type"] for n in chat} == {"@n8n/n8n-nodes-langchain.lmChatOpenAi"}
+    assert {n["parameters"]["model"]["value"] for n in chat} == {"vendor/new-model"}
+    assert "models/gemini" not in text and text.count("model_id: 'vendor/new-model'") == 2 and "llm-secret" not in text
+    creds = boot.credentials(env)
+    assert {c["id"] for c in creds} == {v["id"] for n in wf["nodes"] for v in (n.get("credentials") or {}).values()}
+    assert creds[0]["data"] == {"apiKey": "llm-secret", "url": "http://9router:20128/v1"}
+    assert not {"LLM_AGENT_KEY", "LLM_AGENT_MODEL"} & set(boot.n8n_env(env, "/tmp/n8n-x"))
+    # One variable alone keeps Gemini, and a name that could break out of a JavaScript string is refused.
+    committed = json.loads(Path(boot.WORKFLOW).read_text(encoding="utf-8"))
+    assert boot.workflow({**ENV, "LLM_AGENT_KEY": "x"}) == committed == boot.workflow(ENV)
+    with pytest.raises(SystemExit):
+        boot.workflow({**env, "LLM_AGENT_MODEL": "x'; evil()"})
+
+
 def test_bootstrap_withholds_unneeded_secrets():
     env = boot.n8n_env(ENV, "/tmp/n8n-x")
     for name in ("SUPABASE_DB_AGENT_URL", "GOV_REVIEWER_KEY", "GOV_API_KEY", "GOV_WEBHOOK_KEY", "GEMINI_API_KEY"):

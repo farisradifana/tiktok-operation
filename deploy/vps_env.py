@@ -16,7 +16,7 @@ from dotenv import dotenv_values
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 REQUIRED = ("SUPABASE_DB_READONLY_URL", "SUPABASE_DB_AGENT_URL", "GOV_API_KEY", "GOV_REVIEWER_KEY", "GEMINI_API_KEY")
-OPTIONAL = tuple(f"GEMINI_API_KEY_{i}" for i in range(1, 6))
+OPTIONAL = ("LLM_AGENT_KEY", "LLM_AGENT_MODEL", *(f"GEMINI_API_KEY_{i}" for i in range(1, 6)))
 # Used only inside the container, so a new random value each time is fine and the local ones are not reused.
 GENERATED = ("GOV_WEBHOOK_KEY",)
 
