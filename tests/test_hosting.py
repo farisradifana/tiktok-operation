@@ -141,8 +141,26 @@ def test_image_workflow_is_least_privilege_and_never_runs_for_pull_requests():
     job = wf["jobs"]["build"]
     assert wf["permissions"] == {} and job["permissions"] == {"contents": "read", "packages": "write"}
     assert job["if"] == "github.ref == 'refs/heads/main'"
-    assert all(re.fullmatch(r"[\w-]+/[\w-]+@[0-9a-f]{40}", step["uses"]) for step in job["steps"])
-    build = job["steps"][-1]["with"]
+    steps = job["steps"]
+    assert all(re.fullmatch(r"[\w-]+/[\w-]+@[0-9a-f]{40}", step["uses"]) for step in steps if "uses" in step)
+    # The only script is the smoke test, and it runs right before the only step that pushes.
+    assert [step["run"] for step in steps if "run" in step] == ["bash .github/smoke-image.sh tiktok-operation:test"]
+    assert "run" in steps[-2] and [bool(step.get("with", {}).get("push")) for step in steps].index(True) == len(steps) - 1
+    build = steps[-1]["with"]
     image = "ghcr.io/farisradifana/tiktok-operation"
     assert build["tags"].splitlines() == [image + ":${{ github.sha }}", image + ":latest"]
     assert build["platforms"] == "linux/amd64"
+
+
+def test_the_vps_only_runs_the_finished_image():
+    """deploy/coolify.Dockerfile holds no build work, and changing it does not build a new image."""
+    root = Path(__file__).resolve().parents[1]
+
+    def instructions(path):
+        text = re.sub(r"\\\n\s*", "", (root / path).read_text(encoding="utf-8"))
+        return [line for line in text.splitlines() if line and not line.startswith("#")]
+    thin = instructions("deploy/coolify.Dockerfile")
+    assert len(thin) == 2 and re.fullmatch(r"FROM ghcr\.io/farisradifana/tiktok-operation:[0-9a-f]{40}", thin[0])
+    assert thin[1].startswith("HEALTHCHECK ") and thin[1] in instructions("Dockerfile")
+    wf = yaml.safe_load((root / ".github" / "workflows" / "image.yml").read_text(encoding="utf-8"))
+    assert "deploy/coolify.Dockerfile" in wf[True]["push"]["paths-ignore"]

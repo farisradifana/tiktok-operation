@@ -1,11 +1,18 @@
 # Hosted image: Streamlit dashboard (public, port 8501) + Governance API (loopback only, port 8800)
 # + n8n with the governance workflow (loopback only, port 5678).
-# Built and run on the owner's VPS by Coolify (see docs/DEPLOY.md).
+# Built and tested on GitHub Actions; the owner's VPS only runs the finished image (see docs/DEPLOY.md).
 # No secrets are baked in: database URLs and API keys arrive at runtime from Coolify's environment variables.
 # n8n is installed with Node 22 in its own stage, then copied (with the node binary) into the Python image.
 FROM node:22-bookworm-slim AS n8n
 ARG N8N_VERSION=2.35.7
 RUN npm install -g --omit=dev "n8n@${N8N_VERSION}" && npm cache clean --force
+# Files n8n never loads: source maps, typings, TypeScript/C sources, docs and Windows binaries (about 1.3 GB).
+# Licence texts stay, and so do TypeScript's own library typings, which its compiler reads.
+RUN find /usr/local/lib/node_modules/n8n -type f \
+      \( -name '*.map' -o -name '*.ts' -o -name '*.mts' -o -name '*.cts' -o -name '*.tsbuildinfo' -o -name '*.flow' \
+         -o -name '*.md' -o -name '*.mdx' -o -name '*.c' -o -name '*.cc' -o -name '*.exe' \) \
+      ! -path '*/typescript/*' ! -path '*/@typescript/*' \
+      ! -iname 'licen[cs]e*' ! -iname 'notice*' ! -iname 'copying*' -delete
 
 FROM python:3.12-slim
 
@@ -20,7 +27,9 @@ RUN ln -s ../lib/node_modules/n8n/bin/n8n /usr/local/bin/n8n
 
 WORKDIR /app
 COPY requirements-deploy.txt .
-RUN pip install -r requirements-deploy.txt
+# The test suites of pandas and pyarrow and pyarrow's C++ headers are not needed at runtime.
+RUN pip install -r requirements-deploy.txt \
+  && cd /usr/local/lib/python3.12/site-packages && rm -rf pandas/tests pyarrow/tests pyarrow/include
 
 COPY .streamlit ./.streamlit
 COPY dashboard ./dashboard
