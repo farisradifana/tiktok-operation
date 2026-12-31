@@ -144,6 +144,11 @@ def test_vps_env_holds_what_the_server_needs_and_not_the_owner_url():
         "# coolify: literal buildtime=false\nA=1\n# coolify: literal buildtime=false\nB=2")
 
 
+def test_n8n_prefers_ipv4():
+    """9Router listens on IPv4 only, and n8n does not fall back from a refused IPv6 address (2026-12-31)."""
+    assert boot.n8n_env({}, "/tmp/x")["NODEJS_PREFER_IPV4"] == "true"
+
+
 def test_nothing_of_the_cloudflare_container_setup_is_left():
     """The site moved to the owner's VPS (2026-12-31)."""
     root = Path(__file__).resolve().parents[1]

@@ -96,4 +96,4 @@ echo "== agents on Gemini"
 smoke "API key not valid"
 echo "== agents on LLM_AGENT_MODEL"
 smoke "stub refused vendor/smoke-model" -e LLM_AGENT_KEY=not-a-real-key -e LLM_AGENT_MODEL=vendor/smoke-model \
-  -e LLM_AGENT_BASE_URL=http://127.0.0.1:9099/v1
+  -e LLM_AGENT_BASE_URL=http://localhost:9099/v1

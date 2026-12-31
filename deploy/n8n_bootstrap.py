@@ -97,6 +97,7 @@ def n8n_env(env: dict[str, str], user_folder: str) -> dict[str, str]:
         "N8N_PORT": "5678",
         "N8N_LISTEN_ADDRESS": "127.0.0.1",  # only the dashboard in this container calls n8n
         "N8N_PROTOCOL": "http",
+        "NODEJS_PREFER_IPV4": "true",  # Docker lists 9router's IPv6 address first, but 9Router listens on IPv4 only
         "GENERIC_TIMEZONE": env.get("TZ", "Asia/Jakarta"),
         "N8N_DIAGNOSTICS_ENABLED": "false",
         "N8N_VERSION_NOTIFICATIONS_ENABLED": "false",
