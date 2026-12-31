@@ -65,10 +65,12 @@ Explain which components drive a score (top_driver, comp_* values) and what a re
         "tools": ["seller_risk", "risk_queue", "active_models", "policy_search"],
     },
     {
-        "key": "policy", "name": "Policy Analysis Agent", "agent": "policy_analysis", "iterations": 5,
+        "key": "policy", "name": "Policy Analysis Agent", "agent": "policy_analysis", "iterations": 8,
         "role": """You are the Policy Analysis Agent. You answer policy questions only from the fictional policy and
 SOP documents returned by your search tools. Quote short passages and cite the doc_chunk references and policy
-codes. If the documents do not answer the question, say that the policies do not cover it.""",
+codes. If the documents do not answer the question, say that the policies do not cover it. When a search finds
+nothing, read its available_documents list once: open the one that fits, or answer that no policy covers the topic.
+Do not keep searching with other words.""",
         "tools": ["policy_search", "policy_by_code"],
     },
     {
@@ -242,19 +244,25 @@ const evidence = [...new Set([...keep(strs(o.evidence, 100, 200)), ...findings.f
 const limitations = strs(o.limitations, 10, 500);
 if (dropped) limitations.push(dropped + ' cited reference(s) did not appear in the tool results and were removed.');
 if (!tools.length) limitations.push('The agent called no data tools, so the answer is not backed by retrieved data.');
-const answer = clip(o.answer, 15000).trim() || 'The agent returned no answer.';
+// Without an answer the agent failed: it hit its step limit, and n8n can send that failure to this branch as well.
+const answer = clip(o.answer, 15000).trim();
+const failed = !answer;
 const parts = [answer];
 if (findings.length) parts.push('Findings:\n' + findings.map(f => '- [' + f.finding_type + '] ' + f.statement + (f.evidence.length ? ' (evidence: ' + f.evidence.slice(0, 8).join(', ') + ')' : '')).join('\n'));
 if (action !== 'none') parts.push('Recommended action: ' + action + (recSeller ? ' for ' + recSeller : '') + '. ' + clip(rec.rationale, 1000));
 if (conf !== null) parts.push('Confidence: ' + conf);
 if (limitations.length) parts.push('Limitations:\n' + limitations.map(l => '- ' + l).join('\n'));
-const reply = parts.join('\n\n');
+const reply = failed
+  ? 'The agent stopped before it reached an answer. Nothing was changed. Please try again or ask a more specific question.'
+  : parts.join('\n\n');
 const payload = {
   n8n_execution_id: String($execution.id).slice(0, 64), session_id: ctx.sessionId, channel: ctx.channel,
   intent: ctx.intent, agent: ctx.agent, input_text: ctx.chatInput, seller_id: recSeller || ctx.seller_id,
   model_id: '__MODEL__', tools_used: tools, evidence, response_text: clip(reply, 20000),
-  recommended_action: tools.length ? action : 'none', rationale: clip(rec.rationale, 4000) || null,
-  confidence: conf, findings, status: 'success', latency_ms: Math.max(0, Date.now() - ctx.started_ms),
+  recommended_action: tools.length && !failed ? action : 'none', rationale: clip(rec.rationale, 4000) || null,
+  confidence: conf, findings, status: failed ? 'error' : 'success',
+  error_message: failed ? 'The agent ended without an answer, usually because it reached its step limit.' : null,
+  latency_ms: Math.max(0, Date.now() - ctx.started_ms),
 };
 return { json: { payload, reply } };"""
 

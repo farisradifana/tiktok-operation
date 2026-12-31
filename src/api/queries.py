@@ -160,8 +160,14 @@ def policy_search(cur, query: str, doc_types: list[str], limit: int) -> dict:
             args["q"] = " | ".join(words)
             rows = _all(cur, sql.SQL(_FTS).format(tsq=sql.SQL("to_tsquery('english', %(q)s)")), args)
             mode = "any_word"
-    return {"query": query, "match_mode": mode, "results": rows, "evidence": [f"doc_chunk:{r['chunk_id']}" for r in rows],
-            "note": FICTIONAL}
+    out = {"query": query, "match_mode": mode, "results": rows, "evidence": [f"doc_chunk:{r['chunk_id']}" for r in rows],
+           "note": FICTIONAL}
+    if not rows:  # say what exists, so an agent can stop instead of guessing other words until its step limit
+        out["message"] = "No document contains these words. available_documents lists what can be searched."
+        out["available_documents"] = _all(cur, """select distinct title, policy_codes from governance.document_chunks
+                                                  where doc_type = any(%(types)s) order by title limit 40""",
+                                          {"types": doc_types})
+    return out
 
 
 def policy_by_code(cur, code: str) -> dict:

@@ -221,6 +221,28 @@ def test_audit_without_tool_calls_cannot_recommend_enforcement():
 
 
 @needs_node
+@pytest.mark.parametrize("item", [CTX, {"output": {"answer": " ", "recommendation": {"action": "permanent_ban"}},
+                                        "intermediateSteps": [{"action": {"tool": "t"}, "observation": "{}"}]}])
+def test_audit_logs_a_missing_answer_as_an_error(item):
+    """At the step limit n8n hands the agent's input item to this branch (seen live on 2026-12-31)."""
+    out = run_js(_audit_js(), item, {"gov-intent": CTX})
+    p = out["payload"]
+    assert p["status"] == "error" and "step limit" in p["error_message"] and p["recommended_action"] == "none"
+    assert "stopped before it reached an answer" in out["reply"] and p["response_text"] == out["reply"]
+
+
+def test_the_export_matches_the_builder(built):
+    """The export is edited by hand, so its agent settings and audit code must stay equal to build.py."""
+    nodes = {n["name"]: n["parameters"] for n in built[1]["nodes"]}
+    for a in b.AGENTS:
+        options = nodes[a["name"]]["options"]
+        assert options["maxIterations"] == a["iterations"]
+        assert options["systemMessage"] == a["role"].strip() + "\n\n" + b.COMMON_RULES
+    model = nodes["policy Gemini Model"]["modelName"]
+    assert nodes["gov-audit-payload"]["jsCode"] == _audit_js().replace("models/test", model)
+
+
+@needs_node
 def test_audit_rejects_unknown_actions_and_bad_seller_ids():
     out = run_js(_audit_js(), {"output": {"answer": "a", "findings": [], "evidence": [], "limitations": [],
                                           "recommendation": {"action": "delete_account", "seller_id": "S1; drop",

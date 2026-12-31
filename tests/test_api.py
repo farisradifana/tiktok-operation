@@ -159,6 +159,16 @@ def test_queries_module_has_no_string_formatted_sql():
 
 
 # ----------------------------------------------------------------------------- live (opt-in, rolled back)
+def test_an_empty_policy_search_lists_the_documents(monkeypatch):
+    docs = [{"title": "Product Safety Policy", "policy_codes": "FP-SAFE-07"}]
+    monkeypatch.setattr(q, "_all", lambda cur, query, args=None: docs if "distinct title" in str(query) else [])
+    out = q.policy_search(None, "late dispatch", ["policy", "sop"], 5)
+    assert out["results"] == [] and out["evidence"] == [] and out["available_documents"] == docs
+    hit = [{"chunk_id": "DOC-1-001"}]
+    monkeypatch.setattr(q, "_all", lambda cur, query, args=None: hit)
+    assert "available_documents" not in q.policy_search(None, "refund", ["policy"], 5)
+
+
 live = pytest.mark.skipif(os.getenv("GOV_LIVE_TESTS") != "1", reason="set GOV_LIVE_TESTS=1 to run against Supabase")
 
 
@@ -208,6 +218,8 @@ def test_live_read_endpoints(live_client):
     assert len(c.get("/risk/queue?priority=P1&limit=5", headers=a).json()["sellers"]) == 5
     hits = c.get("/policies/search", params={"q": "chargeback refund abuse"}, headers=a).json()
     assert hits["results"] and all(r["is_marked_fictional"] for r in hits["results"])
+    empty = c.get("/policies/search", params={"q": "late dispatch"}, headers=a).json()
+    assert not empty["results"] and any("FP-SAFE-07" in d["policy_codes"] for d in empty["available_documents"])
     ops = c.get("/metrics/operations?month=2026-11", headers=a).json()
     assert ops["violations"]["by_type"] and ops["investigations"]["summary"]
     for kind in ("daily", "weekly", "high_risk", "sla", "automation"):
